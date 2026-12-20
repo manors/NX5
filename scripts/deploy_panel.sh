@@ -1,13 +1,17 @@
 #!/bin/bash
 set -euo pipefail
 
-# Build ha_panel statically (downloading toolchain/LVGL if missing) and deploy to NX5.
-# Usage: ./scripts/build_and_deploy_panel.sh [target_ip]
-
-HOST="${1:-192.168.1.100}"
-SSH_OPTS="-o BatchMode=yes -o StrictHostKeyChecking=no"
+# Build ha_panel statically (downloading toolchain/LVGL if missing),
+# deploy to /data/bin/ha_panel, and start it (non-persistent).
+#
+# Usage: ./scripts/deploy_panel.sh [target_ip]
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+[ -f "$SCRIPT_DIR/env.sh" ] && . "$SCRIPT_DIR/env.sh"
+
+HOST="${1:-${NX5_HOST:?Set NX5_HOST in scripts/env.sh or pass as arg 1}}"
+SSH_OPTS="-o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
+
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 PANEL_DIR="$ROOT_DIR/ha_panel"
 DEPS_DIR="${DEPS_DIR:-$ROOT_DIR/.deps}"
@@ -16,7 +20,6 @@ LVGL_VER="${LVGL_VER:-9.2.2}"
 TOOLCHAIN_DIR="$DEPS_DIR/arm-linux-musleabi-cross"
 LVGL_DIR="$DEPS_DIR/lvgl-$LVGL_VER"
 
-# Allow overriding with pre-existing toolchain/LVGL directories
 if [ ! -d "$TOOLCHAIN_DIR" ] && [ -n "${TOOLCHAIN:-}" ] && [ -d "${TOOLCHAIN%/bin}" ]; then
     TOOLCHAIN_DIR="${TOOLCHAIN%/bin}"
 fi
@@ -39,8 +42,21 @@ make -C "$PANEL_DIR" -j"$(nproc)" \
     TOOLCHAIN="$TOOLCHAIN_DIR/bin" \
     LVGL_DIR="$LVGL_DIR"
 
-echo "[2/3] Deploying ha_panel to $HOST:/data/bin/ha_panel ..."
-ssh $SSH_OPTS "root@$HOST" "killall -9 ha_panel 2>/dev/null || true; sleep 1; mkdir -p /data/bin && cat > /data/bin/ha_panel && chmod 755 /data/bin/ha_panel" < "$PANEL_DIR/ha_panel"
+echo "[2/3] Stopping stock UI (if running) and deploying ha_panel to $HOST:/data/bin/ha_panel ..."
+ssh $SSH_OPTS "root@$HOST" '
+    pidof feeddog >/dev/null || /system/user/bin/feeddog </dev/null >/dev/null 2>&1 &
+    killall -9 aciga_ult_dg aciga_guardian ota_module aciga_lvgl aciga_client \
+        aciga_automation aciga_child_dev aciga_adaptor aciga_yeelight \
+        aciga_calllift aciga_z3gateway aciga_devinfo aciga_broker mgw_bt 2>/dev/null || true
+    killall -9 ha_panel 2>/dev/null || true
+    # Stock aciga_* spawns udhcpc without O_CLOEXEC, leaking /dev/gl_ioctrl fd
+    if ls -l /proc/[0-9]*/fd/* 2>/dev/null | grep -q "/dev/gl_ioctrl"; then
+        killall udhcpc 2>/dev/null || true
+        udhcpc -i wlan0 -b
+    fi
+    sleep 1
+    mkdir -p /data/bin && cat > /data/bin/ha_panel && chmod 755 /data/bin/ha_panel
+' < "$PANEL_DIR/ha_panel"
 
 echo "[3/3] Starting ha_panel on $HOST ..."
 ssh $SSH_OPTS "root@$HOST" "/data/bin/ha_panel </dev/null >/tmp/ha_panel.log 2>&1 & sleep 2; ps | grep ha_panel | grep -v grep"
