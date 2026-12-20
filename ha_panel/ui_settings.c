@@ -127,7 +127,7 @@ static void build_led_tab(lv_obj_t *tab) {
     /* Left: RGB Ambient LED */
     lv_obj_t *c1 = lv_obj_create(tab);
     lv_obj_set_pos(c1, 0, 0);
-    lv_obj_set_size(c1, 460, 424);
+    lv_obj_set_size(c1, 540, 480);
     lv_obj_set_style_bg_color(c1, lv_color_hex(0x1E2430), 0);
     lv_obj_set_style_radius(c1, 12, 0);
     lv_obj_remove_flag(c1, LV_OBJ_FLAG_SCROLLABLE);
@@ -193,8 +193,8 @@ static void build_led_tab(lv_obj_t *tab) {
 
     /* Right: 4 Physical Key LEDs */
     lv_obj_t *c2 = lv_obj_create(tab);
-    lv_obj_set_pos(c2, 474, 0);
-    lv_obj_set_size(c2, 316, 424);
+    lv_obj_set_pos(c2, 554, 0);
+    lv_obj_set_size(c2, 354, 480);
     lv_obj_set_style_bg_color(c2, lv_color_hex(0x1E2430), 0);
     lv_obj_set_style_radius(c2, 12, 0);
     lv_obj_remove_flag(c2, LV_OBJ_FLAG_SCROLLABLE);
@@ -233,8 +233,8 @@ static void build_keys_tab(lv_obj_t *tab) {
     lv_obj_set_style_pad_all(tab, 12, 0);
     for (int i = 0; i < 4; i++) {
         lv_obj_t *row = lv_obj_create(tab);
-        lv_obj_set_pos(row, 0, i * 102);
-        lv_obj_set_size(row, 790, 88);
+        lv_obj_set_pos(row, 0, i * 116);
+        lv_obj_set_size(row, 908, 98);
         lv_obj_set_style_bg_color(row, lv_color_hex(0x1E2430), 0);
         lv_obj_set_style_radius(row, 12, 0);
         lv_obj_remove_flag(row, LV_OBJ_FLAG_SCROLLABLE);
@@ -353,7 +353,7 @@ static void ha_test_cb(lv_event_t *e) {
 static void build_ha_tab(lv_obj_t *tab) {
     lv_obj_set_style_pad_all(tab, 12, 0);
     lv_obj_t *card = lv_obj_create(tab);
-    lv_obj_set_size(card, 790, 424);
+    lv_obj_set_size(card, 908, 480);
     lv_obj_set_style_bg_color(card, lv_color_hex(0x1E2430), 0);
     lv_obj_set_style_radius(card, 12, 0);
     lv_obj_remove_flag(card, LV_OBJ_FLAG_SCROLLABLE);
@@ -573,8 +573,8 @@ static void build_screen_touch_tab(lv_obj_t *tab) {
 
     /* Right: Interactive Touch Test Pad */
     g_touch_pad = lv_obj_create(tab);
-    lv_obj_set_pos(g_touch_pad, 372, 0);
-    lv_obj_set_size(g_touch_pad, 418, 424);
+    lv_obj_set_pos(g_touch_pad, 376, 0);
+    lv_obj_set_size(g_touch_pad, 532, 480);
     lv_obj_set_style_bg_color(g_touch_pad, lv_color_hex(0x141820), 0);
     lv_obj_set_style_border_color(g_touch_pad, lv_color_hex(0x3B82F6), 0);
     lv_obj_set_style_border_width(g_touch_pad, 2, 0);
@@ -606,8 +606,8 @@ void ui_settings_create(lv_obj_t *parent, lv_obj_t *top_status_label) {
     lv_obj_set_style_pad_all(parent, 0, 0);
 
     lv_obj_t *tv = lv_tabview_create(parent);
-    lv_tabview_set_tab_bar_size(tv, 46);
-    lv_obj_set_size(tv, 834, 552);
+    lv_tabview_set_tab_bar_size(tv, 48);
+    lv_obj_set_size(tv, 952, 600);
     lv_obj_set_style_bg_opa(tv, LV_OPA_TRANSP, 0);
     /* Disable horizontal swipe switching to avoid accidental tab changes when dragging sliders */
     lv_obj_remove_flag(lv_tabview_get_content(tv), LV_OBJ_FLAG_SCROLLABLE);

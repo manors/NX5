@@ -8,6 +8,8 @@
 #include <unistd.h>
 
 #define NUM_TABS 5
+#define SIDEBAR_W 72
+#define CONTENT_W (1024 - SIDEBAR_W)
 
 static lv_obj_t *g_pages[NUM_TABS];
 static lv_obj_t *g_nav_btns[NUM_TABS];
@@ -20,14 +22,14 @@ static void nav_btn_cb(lv_event_t *e) {
             lv_obj_set_style_bg_color(g_nav_btns[i], lv_color_hex(0x2563EB), 0);
         } else {
             lv_obj_add_flag(g_pages[i], LV_OBJ_FLAG_HIDDEN);
-            lv_obj_set_style_bg_color(g_nav_btns[i], lv_color_hex(0x1E2430), 0);
+            lv_obj_set_style_bg_color(g_nav_btns[i], lv_color_hex(0x151922), 0);
         }
     }
 }
 
 static void create_placeholder(lv_obj_t *page, const char *title, const char *subtitle) {
     lv_obj_t *card = lv_obj_create(page);
-    lv_obj_set_size(card, 760, 440);
+    lv_obj_set_size(card, CONTENT_W - 40, 560);
     lv_obj_center(card);
     lv_obj_set_style_bg_color(card, lv_color_hex(0x1E2430), 0);
     lv_obj_set_style_border_color(card, lv_color_hex(0x2E3748), 0);
@@ -80,47 +82,28 @@ int main(void) {
     lv_obj_set_style_bg_color(scr, lv_color_hex(0x11151C), 0);
     lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
 
-    /* Top Status Bar */
-    lv_obj_t *topbar = lv_obj_create(scr);
-    lv_obj_set_pos(topbar, 0, 0);
-    lv_obj_set_size(topbar, 1024, 48);
-    lv_obj_set_style_bg_color(topbar, lv_color_hex(0x181C26), 0);
-    lv_obj_set_style_border_width(topbar, 0, 0);
-    lv_obj_set_style_radius(topbar, 0, 0);
-    lv_obj_remove_flag(topbar, LV_OBJ_FLAG_SCROLLABLE);
-
-    lv_obj_t *brand = lv_label_create(topbar);
-    lv_obj_set_style_text_font(brand, &lv_font_montserrat_20, 0);
-    lv_label_set_text(brand, "NX5 HA Panel");
-    lv_obj_align(brand, LV_ALIGN_LEFT_MID, 8, 0);
-
-    lv_obj_t *top_status = lv_label_create(topbar);
-    lv_obj_set_style_text_color(top_status, lv_color_hex(0x93C5FD), 0);
-    lv_obj_align(top_status, LV_ALIGN_RIGHT_MID, -8, 0);
-    lv_label_set_text(top_status, "Loading network...");
-
-    /* Left Navigation Rail */
+    /* Compact Left Icon Rail (72x600, full-width touch targets) */
     lv_obj_t *sidebar = lv_obj_create(scr);
-    lv_obj_set_pos(sidebar, 0, 48);
-    lv_obj_set_size(sidebar, 190, 552);
+    lv_obj_set_pos(sidebar, 0, 0);
+    lv_obj_set_size(sidebar, SIDEBAR_W, 600);
     lv_obj_set_style_bg_color(sidebar, lv_color_hex(0x151922), 0);
     lv_obj_set_style_border_width(sidebar, 0, 0);
     lv_obj_set_style_radius(sidebar, 0, 0);
-    lv_obj_set_style_pad_all(sidebar, 12, 0);
+    lv_obj_set_style_pad_all(sidebar, 0, 0);
     lv_obj_remove_flag(sidebar, LV_OBJ_FLAG_SCROLLABLE);
 
-    const char *titles[NUM_TABS] = {
-        LV_SYMBOL_HOME "  Home",
-        LV_SYMBOL_CHARGE "  Climate",
-        LV_SYMBOL_LIST "  Switches",
-        LV_SYMBOL_VIDEO "  Camera",
-        LV_SYMBOL_SETTINGS "  Settings"
+    const char *icons[NUM_TABS] = {
+        LV_SYMBOL_HOME,
+        LV_SYMBOL_CHARGE,
+        LV_SYMBOL_LIST,
+        LV_SYMBOL_VIDEO,
+        LV_SYMBOL_SETTINGS
     };
 
-    /* Main Content Container */
+    /* Full-height Main Content Container (952x600) */
     lv_obj_t *content = lv_obj_create(scr);
-    lv_obj_set_pos(content, 190, 48);
-    lv_obj_set_size(content, 834, 552);
+    lv_obj_set_pos(content, SIDEBAR_W, 0);
+    lv_obj_set_size(content, CONTENT_W, 600);
     lv_obj_set_style_bg_opa(content, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(content, 0, 0);
     lv_obj_set_style_pad_all(content, 0, 0);
@@ -128,33 +111,34 @@ int main(void) {
 
     for (int i = 0; i < NUM_TABS; i++) {
         lv_obj_t *btn = lv_button_create(sidebar);
-        /* Pin Settings (index 4) at the bottom of the left rail */
-        lv_obj_set_pos(btn, 0, (i == 4) ? 476 : (i * 64));
-        lv_obj_set_size(btn, 166, 52);
-        lv_obj_set_style_radius(btn, 10, 0);
-        lv_obj_set_style_bg_color(btn, lv_color_hex(i == 4 ? 0x2563EB : 0x1E2430), 0);
+        lv_obj_set_pos(btn, 0, (i == 4) ? 520 : (i * 76));
+        lv_obj_set_size(btn, SIDEBAR_W, (i == 4) ? 80 : 72);
+        lv_obj_set_style_radius(btn, 0, 0);
+        lv_obj_set_style_bg_color(btn, lv_color_hex(i == 4 ? 0x2563EB : 0x151922), 0);
         lv_obj_add_event_cb(btn, nav_btn_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
 
         lv_obj_t *lbl = lv_label_create(btn);
-        lv_label_set_text(lbl, titles[i]);
-        lv_obj_align(lbl, LV_ALIGN_LEFT_MID, 10, 0);
+        lv_obj_set_style_text_font(lbl, &lv_font_montserrat_20, 0);
+        lv_label_set_text(lbl, icons[i]);
+        lv_obj_center(lbl);
         g_nav_btns[i] = btn;
 
         lv_obj_t *page = lv_obj_create(content);
         lv_obj_set_pos(page, 0, 0);
-        lv_obj_set_size(page, 834, 552);
+        lv_obj_set_size(page, CONTENT_W, 600);
         lv_obj_set_style_bg_opa(page, LV_OPA_TRANSP, 0);
         lv_obj_set_style_border_width(page, 0, 0);
+        lv_obj_set_style_pad_all(page, 0, 0);
         lv_obj_remove_flag(page, LV_OBJ_FLAG_SCROLLABLE);
         if (i != 4) lv_obj_add_flag(page, LV_OBJ_FLAG_HIDDEN);
         g_pages[i] = page;
     }
 
-    create_placeholder(g_pages[0], "Home Overview", "Placeholder: Temperature, Humidity & Quick Scenes (HA WebSocket API)");
+    create_placeholder(g_pages[0], "Home Overview", "Placeholder: Temperature, Humidity & Quick Scenes (952x600)");
     create_placeholder(g_pages[1], "Climate / AC Control", "Placeholder: Thermostat Dial, Mode & Fan Speed (HA Climate)");
     create_placeholder(g_pages[2], "Lights & Switches", "Placeholder: Room Switches & Brightness Sliders (HA Entities)");
     create_placeholder(g_pages[3], "RTSP Camera View", "Placeholder: Hardware Video Decode Layer (vdu.ko + vou.ko)");
-    ui_settings_create(g_pages[4], top_status);
+    ui_settings_create(g_pages[4], NULL);
 
     lv_timer_create(status_timer_cb, 5000, NULL);
     lv_timer_create(key_poll_timer_cb, 50, NULL);

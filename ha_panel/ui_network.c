@@ -180,7 +180,7 @@ void ui_network_create(lv_obj_t *parent, lv_obj_t *top_status_label) {
     lv_obj_set_style_pad_all(parent, 8, 0);
 
     /* Top summary card */
-    lv_obj_t *sum_card = make_card(parent, 0, 0, 794, 74);
+    lv_obj_t *sum_card = make_card(parent, 0, 0, 912, 78);
     lv_obj_remove_flag(sum_card, LV_OBJ_FLAG_SCROLLABLE);
 
     g_wlan_lbl = lv_label_create(sum_card);
@@ -200,7 +200,7 @@ void ui_network_create(lv_obj_t *parent, lv_obj_t *top_status_label) {
     lv_obj_center(ref_lbl);
 
     /* Left card: Wi-Fi list */
-    lv_obj_t *wifi_card = make_card(parent, 0, 82, 404, 356);
+    lv_obj_t *wifi_card = make_card(parent, 0, 88, 460, 410);
     lv_obj_remove_flag(wifi_card, LV_OBJ_FLAG_SCROLLABLE);
 
     lv_obj_t *wifi_title = lv_label_create(wifi_card);
@@ -218,11 +218,11 @@ void ui_network_create(lv_obj_t *parent, lv_obj_t *top_status_label) {
 
     g_wifi_list = lv_list_create(wifi_card);
     lv_obj_set_pos(g_wifi_list, 0, 42);
-    lv_obj_set_size(g_wifi_list, 374, 282);
+    lv_obj_set_size(g_wifi_list, 430, 336);
     lv_obj_set_style_bg_color(g_wifi_list, lv_color_hex(0x141820), 0);
 
     /* Right card: Ethernet & Ping */
-    lv_obj_t *eth_card = make_card(parent, 414, 82, 380, 356);
+    lv_obj_t *eth_card = make_card(parent, 472, 88, 440, 410);
     lv_obj_remove_flag(eth_card, LV_OBJ_FLAG_SCROLLABLE);
 
     lv_obj_t *eth_title = lv_label_create(eth_card);
