@@ -12,6 +12,7 @@ typedef struct {
     char state[48];
     char unit[24];
     int brightness; /* 0..255, or -1 if absent */
+    int position;   /* 0..100 for cover, or -1 if absent */
     bool valid;
 } ha_entity_t;
 
@@ -37,6 +38,7 @@ bool ha_api_get_entity(const char *entity_id, ha_entity_t *out);
 bool ha_api_get_climate(const char *entity_id, ha_climate_t *out);
 bool ha_api_get_history(const char *entity_id, float *pts_out, int max_pts, int *cnt_out);
 void ha_api_set_optimistic_state(const char *entity_id, const char *state);
+void ha_api_set_cover_optimistic(const char *entity_id, const char *state, int position);
 void ha_api_set_climate_optimistic(const char *entity_id, const char *hvac_mode,
                                    float target_temp, const char *fan_mode);
 void ha_api_call_service(const char *domain, const char *service,

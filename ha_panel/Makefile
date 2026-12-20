@@ -7,7 +7,7 @@ STRIP  := $(TOOLCHAIN)/arm-linux-musleabi-strip
 CFLAGS  := -Os -Wall -Wextra -I. -I$(LVGL_DIR) -DLV_CONF_INCLUDE_SIMPLE
 LDFLAGS := -static -lpthread -lm
 
-APP_SRCS := main.c ui_dashboard.c ui_editor.c card_switch.c card_sensor.c card_climate.c ui_settings.c ui_network.c dash_cfg.c ha_api.c app_fonts.c mdi_icons.c net_mgr.c hw_io.c app_cfg.c
+APP_SRCS := main.c ui_dashboard.c ui_editor.c card_switch.c card_sensor.c card_climate.c card_cover.c card_vacuum.c ui_settings.c ui_network.c dash_cfg.c ha_api.c app_fonts.c mdi_icons.c net_mgr.c hw_io.c app_cfg.c
 LVGL_SRCS := $(shell find $(LVGL_DIR)/src -name '*.c')
 
 OBJS := $(patsubst %.c,build/app/%.o,$(APP_SRCS)) \

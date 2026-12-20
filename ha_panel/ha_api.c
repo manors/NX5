@@ -165,6 +165,7 @@ static void parse_states_json(const char *json, ha_entity_t *dst, int *dst_cnt) 
         ha_entity_t ent;
         memset(&ent, 0, sizeof(ent));
         ent.brightness = -1;
+        ent.position = -1;
         ent.valid = true;
 
         ha_climate_t clim;
@@ -195,6 +196,12 @@ static void parse_states_json(const char *json, ha_entity_t *dst, int *dst_cnt) 
                         continue;
                     } else if (depth == 2 && strcmp(key, "brightness") == 0 && isdigit((unsigned char)*p)) {
                         ent.brightness = atoi(p);
+                        while (isdigit((unsigned char)*p)) p++;
+                        continue;
+                    } else if (depth == 2 && (strcmp(key, "current_position") == 0 ||
+                                              strcmp(key, "battery_level") == 0) &&
+                               isdigit((unsigned char)*p)) {
+                        ent.position = atoi(p);
                         while (isdigit((unsigned char)*p)) p++;
                         continue;
                     } else if (depth == 2 && strcmp(key, "current_temperature") == 0 &&
@@ -564,6 +571,19 @@ void ha_api_set_climate_optimistic(const char *entity_id, const char *hvac_mode,
         }
     }
     pthread_mutex_unlock(&g_clim_mtx);
+}
+
+void ha_api_set_cover_optimistic(const char *entity_id, const char *state, int position) {
+    if (!entity_id || !entity_id[0]) return;
+    pthread_mutex_lock(&g_cache_mtx);
+    for (int i = 0; i < g_cache_count; i++) {
+        if (strcmp(g_cache[i].entity_id, entity_id) == 0) {
+            if (state && state[0]) snprintf(g_cache[i].state, sizeof(g_cache[i].state), "%s", state);
+            if (position >= 0) g_cache[i].position = position;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&g_cache_mtx);
 }
 
 void ha_api_set_optimistic_state(const char *entity_id, const char *state) {

@@ -81,7 +81,8 @@ static void card_click_cb(lv_event_t *e) {
         return;
     }
 
-    if (strcmp(rt->node->type, "sensor") == 0) {
+    if (strcmp(rt->node->type, "sensor") == 0 || strcmp(rt->node->type, "cover") == 0 ||
+        strcmp(rt->node->type, "vacuum") == 0) {
         ha_api_request_refresh();
     } else if (strcmp(rt->node->type, "climate") == 0) {
         card_climate_click(rt);
@@ -244,6 +245,10 @@ static void render_items(lv_obj_t *parent_lv, int area_w, int area_h, int y_off,
                 card_sensor_build(rt);
             } else if (strcmp(n->type, "climate") == 0) {
                 card_climate_build(rt, rt_idx);
+            } else if (strcmp(n->type, "cover") == 0) {
+                card_cover_build(rt);
+            } else if (strcmp(n->type, "vacuum") == 0) {
+                card_vacuum_build(rt);
             } else {
                 card_switch_build(rt, rt_idx);
             }
@@ -341,6 +346,10 @@ void ui_dashboard_refresh_states(void) {
             card_sensor_update(rt);
         } else if (strcmp(rt->node->type, "climate") == 0) {
             card_climate_update(rt);
+        } else if (strcmp(rt->node->type, "cover") == 0) {
+            card_cover_update(rt);
+        } else if (strcmp(rt->node->type, "vacuum") == 0) {
+            card_vacuum_update(rt);
         } else {
             card_switch_update(rt);
         }

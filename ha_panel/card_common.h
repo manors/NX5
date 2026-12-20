@@ -46,4 +46,10 @@ void card_climate_build(card_rt_t *rt, int rt_idx);
 void card_climate_update(card_rt_t *rt);
 void card_climate_click(card_rt_t *rt);
 
+void card_cover_build(card_rt_t *rt);
+void card_cover_update(card_rt_t *rt);
+
+void card_vacuum_build(card_rt_t *rt);
+void card_vacuum_update(card_rt_t *rt);
+
 #endif
