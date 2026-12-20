@@ -1,0 +1,36 @@
+TOOLCHAIN ?= ../.deps/arm-linux-musleabi-cross/bin
+LVGL_DIR  ?= ../.deps/lvgl-9.2.2
+
+CC     := $(TOOLCHAIN)/arm-linux-musleabi-gcc
+STRIP  := $(TOOLCHAIN)/arm-linux-musleabi-strip
+
+CFLAGS  := -Os -Wall -Wextra -I. -I$(LVGL_DIR) -DLV_CONF_INCLUDE_SIMPLE
+LDFLAGS := -static -lpthread -lm
+
+APP_SRCS := main.c ui_settings.c ui_network.c net_mgr.c hw_io.c app_cfg.c
+LVGL_SRCS := $(shell find $(LVGL_DIR)/src -name '*.c')
+
+OBJS := $(patsubst %.c,build/app/%.o,$(APP_SRCS)) \
+        $(patsubst $(LVGL_DIR)/src/%.c,build/lvgl/%.o,$(LVGL_SRCS))
+
+TARGET := ha_panel
+
+all: $(TARGET)
+
+$(TARGET): $(OBJS)
+	$(CC) -o $@ $^ $(LDFLAGS)
+	$(STRIP) $@
+	ls -lh $@
+
+build/app/%.o: %.c lv_conf.h
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+build/lvgl/%.o: $(LVGL_DIR)/src/%.c lv_conf.h
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -Wno-unused-parameter -c $< -o $@
+
+clean:
+	rm -rf build $(TARGET)
+
+.PHONY: all clean

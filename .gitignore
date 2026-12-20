@@ -1,0 +1,6 @@
+backup/
+out/
+build_dropbear/
+.deps/
+ha_panel/build/
+ha_panel/ha_panel
