@@ -1,6 +1,8 @@
 #include "ui_settings.h"
 #include "app_cfg.h"
+#include "ha_api.h"
 #include "hw_io.h"
+#include "ui_dashboard.h"
 #include "ui_network.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -288,31 +290,10 @@ static void ha_save_cb(lv_event_t *e) {
     snprintf(g_cfg.ha_lan_ip, sizeof(g_cfg.ha_lan_ip), "%s", lv_textarea_get_text(g_ta_ha_ip));
     g_cfg.ha_insecure = lv_obj_has_state(g_cb_ha_insec, LV_STATE_CHECKED);
     if (app_cfg_save()) {
+        ha_api_request_refresh();
         lv_label_set_text(g_ha_msg_lbl, "Saved to " APP_CFG_PATH);
     } else {
         lv_label_set_text(g_ha_msg_lbl, "Failed to save config");
-    }
-}
-
-static void parse_host_port(const char *url, char *host, size_t hlen, int *port) {
-    bool is_https = (strncmp(url, "https://", 8) == 0);
-    *port = is_https ? 443 : 80;
-    const char *p = strstr(url, "://");
-    p = p ? (p + 3) : url;
-    const char *slash = strchr(p, '/');
-    const char *colon = strchr(p, ':');
-    if (colon && (!slash || colon < slash)) {
-        size_t len = (size_t)(colon - p);
-        if (len >= hlen) len = hlen - 1;
-        memcpy(host, p, len);
-        host[len] = '\0';
-        int prt = atoi(colon + 1);
-        if (prt > 0) *port = prt;
-    } else {
-        size_t len = slash ? (size_t)(slash - p) : strlen(p);
-        if (len >= hlen) len = hlen - 1;
-        memcpy(host, p, len);
-        host[len] = '\0';
     }
 }
 
@@ -326,29 +307,14 @@ static void ha_test_cb(lv_event_t *e) {
     lv_label_set_text(g_ha_msg_lbl, "Testing HA API...");
     lv_refr_now(NULL);
 
-    char resolve_opt[160] = "";
-    if (lan_ip && lan_ip[0]) {
-        char host[128];
-        int port = 443;
-        parse_host_port(url, host, sizeof(host), &port);
-        if (host[0]) {
-            snprintf(resolve_opt, sizeof(resolve_opt), "--resolve '%s:%d:%s'", host, port, lan_ip);
-        }
-    }
-
-    const char *tls_opt = insec ? "-k" : "--cacert /data/etc/ca-certificates.crt";
-    char cmd[1280];
-    snprintf(cmd, sizeof(cmd),
-             "/bin/curl -sS -m 5 %s %s -w ' (HTTP %%{http_code})' -H 'Authorization: Bearer %s' '%s/api/' 2>&1",
-             tls_opt, resolve_opt, tok, url);
-    FILE *fp = popen(cmd, "r");
-    char buf[256] = "No response";
-    if (fp) {
-        size_t n = fread(buf, 1, sizeof(buf) - 1, fp);
-        buf[n] = '\0';
-        pclose(fp);
-    }
+    char buf[256];
+    ha_api_test(url, tok, lan_ip, insec, buf, sizeof(buf));
     lv_label_set_text(g_ha_msg_lbl, buf);
+}
+
+static void edit_mode_sw_cb(lv_event_t *e) {
+    lv_obj_t *sw = lv_event_get_target(e);
+    ui_dashboard_set_edit_mode(lv_obj_has_state(sw, LV_STATE_CHECKED));
 }
 
 static void build_ha_tab(lv_obj_t *tab) {
@@ -417,6 +383,14 @@ static void build_ha_tab(lv_obj_t *tab) {
     lv_obj_t *tl = lv_label_create(test_btn);
     lv_label_set_text(tl, "Test Connection");
     lv_obj_center(tl);
+
+    lv_obj_t *ed_lbl = lv_label_create(card);
+    lv_obj_set_pos(ed_lbl, 520, 222);
+    lv_label_set_text(ed_lbl, "Card Edit Mode:");
+    lv_obj_t *ed_sw = lv_switch_create(card);
+    lv_obj_set_pos(ed_sw, 660, 216);
+    if (ui_dashboard_get_edit_mode()) lv_obj_add_state(ed_sw, LV_STATE_CHECKED);
+    lv_obj_add_event_cb(ed_sw, edit_mode_sw_cb, LV_EVENT_VALUE_CHANGED, NULL);
 
     g_ha_msg_lbl = lv_label_create(card);
     lv_obj_set_pos(g_ha_msg_lbl, 140, 268);

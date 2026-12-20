@@ -44,6 +44,9 @@ make -C "$PANEL_DIR" -j"$(nproc)" \
     LVGL_DIR="$LVGL_DIR"
 
 echo "[2/3] Stopping stock UI (if running) and deploying ha_panel to $HOST:/data/bin/ha_panel ..."
+if [ -f "$DEPS_DIR/mdi/mdi.ttf" ]; then
+    ssh $SSH_OPTS "root@$HOST" "mkdir -p /data/etc && [ -f /data/etc/mdi.ttf ] || cat > /data/etc/mdi.ttf" < "$DEPS_DIR/mdi/mdi.ttf"
+fi
 ssh $SSH_OPTS "root@$HOST" '
     pidof feeddog >/dev/null || /system/user/bin/feeddog </dev/null >/dev/null 2>&1 &
     killall -9 aciga_ult_dg aciga_guardian ota_module aciga_lvgl aciga_client \

@@ -1,54 +1,26 @@
 #include "lvgl.h"
 #include "app_cfg.h"
+#include "app_fonts.h"
+#include "ha_api.h"
 #include "hw_io.h"
+#include "ui_dashboard.h"
 #include "ui_network.h"
 #include "ui_settings.h"
 #include <stdint.h>
 #include <stdlib.h>
 #include <unistd.h>
 
-#define NUM_TABS 5
 #define SIDEBAR_W 72
 #define CONTENT_W (1024 - SIDEBAR_W)
-
-static lv_obj_t *g_pages[NUM_TABS];
-static lv_obj_t *g_nav_btns[NUM_TABS];
-
-static void nav_btn_cb(lv_event_t *e) {
-    int idx = (int)(intptr_t)lv_event_get_user_data(e);
-    for (int i = 0; i < NUM_TABS; i++) {
-        if (i == idx) {
-            lv_obj_remove_flag(g_pages[i], LV_OBJ_FLAG_HIDDEN);
-            lv_obj_set_style_bg_color(g_nav_btns[i], lv_color_hex(0x2563EB), 0);
-        } else {
-            lv_obj_add_flag(g_pages[i], LV_OBJ_FLAG_HIDDEN);
-            lv_obj_set_style_bg_color(g_nav_btns[i], lv_color_hex(0x151922), 0);
-        }
-    }
-}
-
-static void create_placeholder(lv_obj_t *page, const char *title, const char *subtitle) {
-    lv_obj_t *card = lv_obj_create(page);
-    lv_obj_set_size(card, CONTENT_W - 40, 560);
-    lv_obj_center(card);
-    lv_obj_set_style_bg_color(card, lv_color_hex(0x1E2430), 0);
-    lv_obj_set_style_border_color(card, lv_color_hex(0x2E3748), 0);
-    lv_obj_set_style_radius(card, 16, 0);
-
-    lv_obj_t *t = lv_label_create(card);
-    lv_obj_set_style_text_font(t, &lv_font_montserrat_24, 0);
-    lv_label_set_text(t, title);
-    lv_obj_align(t, LV_ALIGN_CENTER, 0, -24);
-
-    lv_obj_t *s = lv_label_create(card);
-    lv_obj_set_style_text_color(s, lv_color_hex(0x9CA3AF), 0);
-    lv_label_set_text(s, subtitle);
-    lv_obj_align(s, LV_ALIGN_CENTER, 0, 18);
-}
 
 static void status_timer_cb(lv_timer_t *t) {
     (void)t;
     ui_network_refresh_status();
+}
+
+static void dash_timer_cb(lv_timer_t *t) {
+    (void)t;
+    ui_dashboard_refresh_states();
 }
 
 static void key_poll_timer_cb(lv_timer_t *t) {
@@ -70,7 +42,9 @@ int main(void) {
     for (int i = 0; i < 4; i++) {
         hw_set_key_led(i, g_cfg.key_leds[i]);
     }
+    ha_api_start();
     lv_init();
+    app_fonts_init();
 
     lv_display_t *disp = lv_linux_fbdev_create();
     lv_linux_fbdev_set_file(disp, "/dev/fb0");
@@ -82,7 +56,7 @@ int main(void) {
     lv_obj_set_style_bg_color(scr, lv_color_hex(0x11151C), 0);
     lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
 
-    /* Compact Left Icon Rail (72x600, full-width touch targets) */
+    /* Compact Left Icon Rail (72x600) */
     lv_obj_t *sidebar = lv_obj_create(scr);
     lv_obj_set_pos(sidebar, 0, 0);
     lv_obj_set_size(sidebar, SIDEBAR_W, 600);
@@ -91,14 +65,6 @@ int main(void) {
     lv_obj_set_style_radius(sidebar, 0, 0);
     lv_obj_set_style_pad_all(sidebar, 0, 0);
     lv_obj_remove_flag(sidebar, LV_OBJ_FLAG_SCROLLABLE);
-
-    const char *icons[NUM_TABS] = {
-        LV_SYMBOL_HOME,
-        LV_SYMBOL_CHARGE,
-        LV_SYMBOL_LIST,
-        LV_SYMBOL_VIDEO,
-        LV_SYMBOL_SETTINGS
-    };
 
     /* Full-height Main Content Container (952x600) */
     lv_obj_t *content = lv_obj_create(scr);
@@ -109,38 +75,30 @@ int main(void) {
     lv_obj_set_style_pad_all(content, 0, 0);
     lv_obj_remove_flag(content, LV_OBJ_FLAG_SCROLLABLE);
 
-    for (int i = 0; i < NUM_TABS; i++) {
-        lv_obj_t *btn = lv_button_create(sidebar);
-        lv_obj_set_pos(btn, 0, (i == 4) ? 520 : (i * 76));
-        lv_obj_set_size(btn, SIDEBAR_W, (i == 4) ? 80 : 72);
-        lv_obj_set_style_radius(btn, 0, 0);
-        lv_obj_set_style_bg_color(btn, lv_color_hex(i == 4 ? 0x2563EB : 0x151922), 0);
-        lv_obj_add_event_cb(btn, nav_btn_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+    /* Bottom Settings button & page */
+    lv_obj_t *settings_btn = lv_button_create(sidebar);
+    lv_obj_set_pos(settings_btn, 0, 520);
+    lv_obj_set_size(settings_btn, SIDEBAR_W, 80);
+    lv_obj_set_style_radius(settings_btn, 0, 0);
+    lv_obj_set_style_bg_color(settings_btn, lv_color_hex(0x151922), 0);
+    lv_obj_t *slbl = lv_label_create(settings_btn);
+    lv_obj_set_style_text_font(slbl, &lv_font_montserrat_20, 0);
+    lv_label_set_text(slbl, LV_SYMBOL_SETTINGS);
+    lv_obj_center(slbl);
 
-        lv_obj_t *lbl = lv_label_create(btn);
-        lv_obj_set_style_text_font(lbl, &lv_font_montserrat_20, 0);
-        lv_label_set_text(lbl, icons[i]);
-        lv_obj_center(lbl);
-        g_nav_btns[i] = btn;
+    lv_obj_t *settings_page = lv_obj_create(content);
+    lv_obj_set_pos(settings_page, 0, 0);
+    lv_obj_set_size(settings_page, CONTENT_W, 600);
+    lv_obj_set_style_bg_opa(settings_page, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(settings_page, 0, 0);
+    lv_obj_set_style_pad_all(settings_page, 0, 0);
+    lv_obj_remove_flag(settings_page, LV_OBJ_FLAG_SCROLLABLE);
+    ui_settings_create(settings_page, NULL);
 
-        lv_obj_t *page = lv_obj_create(content);
-        lv_obj_set_pos(page, 0, 0);
-        lv_obj_set_size(page, CONTENT_W, 600);
-        lv_obj_set_style_bg_opa(page, LV_OPA_TRANSP, 0);
-        lv_obj_set_style_border_width(page, 0, 0);
-        lv_obj_set_style_pad_all(page, 0, 0);
-        lv_obj_remove_flag(page, LV_OBJ_FLAG_SCROLLABLE);
-        if (i != 4) lv_obj_add_flag(page, LV_OBJ_FLAG_HIDDEN);
-        g_pages[i] = page;
-    }
-
-    create_placeholder(g_pages[0], "Home Overview", "Placeholder: Temperature, Humidity & Quick Scenes (952x600)");
-    create_placeholder(g_pages[1], "Climate / AC Control", "Placeholder: Thermostat Dial, Mode & Fan Speed (HA Climate)");
-    create_placeholder(g_pages[2], "Lights & Switches", "Placeholder: Room Switches & Brightness Sliders (HA Entities)");
-    create_placeholder(g_pages[3], "RTSP Camera View", "Placeholder: Hardware Video Decode Layer (vdu.ko + vou.ko)");
-    ui_settings_create(g_pages[4], NULL);
+    ui_dashboard_init(sidebar, content, settings_btn, settings_page);
 
     lv_timer_create(status_timer_cb, 5000, NULL);
+    lv_timer_create(dash_timer_cb, 500, NULL);
     lv_timer_create(key_poll_timer_cb, 50, NULL);
 
     while (1) {
