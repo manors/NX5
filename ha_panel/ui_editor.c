@@ -39,13 +39,14 @@ static dash_node_t *g_ed_node = NULL;
 static int g_ed_item_idx = -1;
 static int g_ed_vals[2] = {1, 1};
 
-static const char *g_type_opts = "light\nswitch\nbutton\nsensor";
+static const char *g_type_opts = "light\nswitch\nbutton\nsensor\nclimate";
 
 static int find_type_idx(const char *type) {
-    if (strcmp(type, "light") == 0)  return 0;
-    if (strcmp(type, "switch") == 0) return 1;
-    if (strcmp(type, "button") == 0) return 2;
-    if (strcmp(type, "sensor") == 0) return 3;
+    if (strcmp(type, "light") == 0)   return 0;
+    if (strcmp(type, "switch") == 0)  return 1;
+    if (strcmp(type, "button") == 0)  return 2;
+    if (strcmp(type, "sensor") == 0)  return 3;
+    if (strcmp(type, "climate") == 0) return 4;
     return 1;
 }
 

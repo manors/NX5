@@ -7,9 +7,13 @@
 #include "ui_dashboard.h"
 #include "ui_network.h"
 #include "ui_settings.h"
+#include <signal.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <unistd.h>
+
+static volatile sig_atomic_t g_quit = 0;
+static void on_sig(int sig) { (void)sig; g_quit = 1; }
 
 #define SIDEBAR_W 72
 #define CONTENT_W (1024 - SIDEBAR_W)
@@ -112,6 +116,9 @@ static void cfg_watch_timer_cb(lv_timer_t *t) {
 }
 
 int main(void) {
+    signal(SIGTERM, on_sig);
+    signal(SIGINT, on_sig);
+
     setenv("LD_LIBRARY_PATH", "/system/lib:/system/user/lib", 1);
     app_cfg_load();
     hw_init(g_cfg.lcd_brightness);
@@ -182,10 +189,11 @@ int main(void) {
     lv_timer_create(key_poll_timer_cb, 50, NULL);
     lv_timer_create(cfg_watch_timer_cb, 1500, NULL);
 
-    while (1) {
+    while (!g_quit) {
         uint32_t ms = lv_timer_handler();
         if (ms > 10) ms = 10;
         usleep(ms * 1000);
     }
+    hw_deinit();
     return 0;
 }

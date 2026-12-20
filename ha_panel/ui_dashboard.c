@@ -83,6 +83,8 @@ static void card_click_cb(lv_event_t *e) {
 
     if (strcmp(rt->node->type, "sensor") == 0) {
         ha_api_request_refresh();
+    } else if (strcmp(rt->node->type, "climate") == 0) {
+        card_climate_click(rt);
     } else {
         card_switch_click(rt);
     }
@@ -141,6 +143,7 @@ static lv_obj_t *make_mini_btn(lv_obj_t *parent, const char *txt, int w, int x_o
     lv_obj_set_size(b, w, 24);
     lv_obj_align(b, LV_ALIGN_TOP_RIGHT, x_off, -2);
     lv_obj_set_style_bg_color(b, lv_color_hex(bg_hex), 0);
+    lv_obj_remove_flag(b, LV_OBJ_FLAG_PRESS_LOCK);
     lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, user_data);
     lv_obj_t *l = lv_label_create(b);
     lv_label_set_text(l, txt);
@@ -239,6 +242,8 @@ static void render_items(lv_obj_t *parent_lv, int area_w, int area_h, int y_off,
 
             if (strcmp(n->type, "sensor") == 0) {
                 card_sensor_build(rt);
+            } else if (strcmp(n->type, "climate") == 0) {
+                card_climate_build(rt, rt_idx);
             } else {
                 card_switch_build(rt, rt_idx);
             }
@@ -261,6 +266,7 @@ void ui_dashboard_rebuild(void) {
         lv_obj_set_pos(btn, 0, i * 76);
         lv_obj_set_size(btn, SIDEBAR_W, 72);
         lv_obj_set_style_radius(btn, 0, 0);
+        lv_obj_remove_flag(btn, LV_OBJ_FLAG_PRESS_LOCK);
         lv_obj_add_event_cb(btn, nav_btn_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
         lv_obj_t *blbl = lv_label_create(btn);
         char icon_utf8[8];
@@ -279,8 +285,9 @@ void ui_dashboard_rebuild(void) {
         lv_obj_remove_flag(page, LV_OBJ_FLAG_SCROLLABLE);
         g_pages[i] = page;
 
+        bool hide_tab_bar = (pg->subpage_count == 1 && pg->subpages[0].title[0] == '\0');
         lv_obj_t *tv = lv_tabview_create(page);
-        lv_tabview_set_tab_bar_size(tv, 48);
+        lv_tabview_set_tab_bar_size(tv, hide_tab_bar ? 0 : 48);
         lv_obj_set_size(tv, CONTENT_W, 600);
         lv_obj_set_style_bg_opa(tv, LV_OPA_TRANSP, 0);
         lv_obj_set_style_text_font(lv_tabview_get_tab_bar(tv), g_font_cjk_16, 0);
@@ -291,7 +298,7 @@ void ui_dashboard_rebuild(void) {
             lv_obj_set_style_pad_all(tab, 12, 0);
             lv_obj_remove_flag(tab, LV_OBJ_FLAG_SCROLLABLE);
 
-            render_items(tab, 928, 528, 0, OUTER_GAP,
+            render_items(tab, 928, hide_tab_bar ? 576 : 528, 0, OUTER_GAP,
                          g_dash.grid_columns, g_dash.grid_rows,
                          sp->items, sp->item_count, NULL, sp);
 
@@ -319,6 +326,7 @@ void ui_dashboard_init(lv_obj_t *sidebar, lv_obj_t *content,
     g_content = content;
     g_settings_btn = settings_btn;
     g_settings_page = settings_page;
+    lv_obj_remove_flag(g_settings_btn, LV_OBJ_FLAG_PRESS_LOCK);
     lv_obj_add_event_cb(g_settings_btn, nav_btn_cb, LV_EVENT_CLICKED, (void *)(intptr_t)-1);
 
     dash_cfg_load();
@@ -331,6 +339,8 @@ void ui_dashboard_refresh_states(void) {
         card_rt_t *rt = &g_cards_rt[i];
         if (strcmp(rt->node->type, "sensor") == 0) {
             card_sensor_update(rt);
+        } else if (strcmp(rt->node->type, "climate") == 0) {
+            card_climate_update(rt);
         } else {
             card_switch_update(rt);
         }

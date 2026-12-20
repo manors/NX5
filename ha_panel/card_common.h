@@ -21,6 +21,16 @@ typedef struct {
     lv_chart_series_t *chart_ser;
     uint32_t last_hist_sig;
     bool slider_dragging;
+    /* Climate card widgets */
+    lv_obj_t *clim_cur_lbl;
+    lv_obj_t *clim_mode_dd;
+    lv_obj_t *clim_mode_lbl;
+    lv_obj_t *clim_fan_dd;
+    lv_obj_t *clim_fan_lbl;
+    char clim_mode_names[6][16];
+    char clim_last_on_mode[16];
+    int clim_mode_cnt;
+    uint32_t last_mode_sig;
 } card_rt_t;
 
 uint32_t card_parse_hex_color(const char *s, uint32_t def);
@@ -31,5 +41,9 @@ void card_switch_click(card_rt_t *rt);
 
 void card_sensor_build(card_rt_t *rt);
 void card_sensor_update(card_rt_t *rt);
+
+void card_climate_build(card_rt_t *rt, int rt_idx);
+void card_climate_update(card_rt_t *rt);
+void card_climate_click(card_rt_t *rt);
 
 #endif

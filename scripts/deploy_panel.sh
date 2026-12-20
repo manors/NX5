@@ -52,6 +52,8 @@ ssh $SSH_OPTS "root@$HOST" '
     killall -9 aciga_ult_dg aciga_guardian ota_module aciga_lvgl aciga_client \
         aciga_automation aciga_child_dev aciga_adaptor aciga_yeelight \
         aciga_calllift aciga_z3gateway aciga_devinfo aciga_broker mgw_bt 2>/dev/null || true
+    killall ha_panel 2>/dev/null || true
+    sleep 1
     killall -9 ha_panel 2>/dev/null || true
     # Stock aciga_* spawns udhcpc without O_CLOEXEC, leaking /dev/gl_ioctrl fd
     if ls -l /proc/[0-9]*/fd/* 2>/dev/null | grep -q "/dev/gl_ioctrl"; then

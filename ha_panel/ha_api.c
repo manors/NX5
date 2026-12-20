@@ -11,6 +11,7 @@
 
 #define MAX_CACHED_ENTITIES 4096
 #define MAX_HIST_ENTITIES   64
+#define MAX_CLIMATE_ENTITIES 64
 
 typedef struct {
     char entity_id[80];
@@ -21,6 +22,10 @@ typedef struct {
 static ha_entity_t g_cache[MAX_CACHED_ENTITIES];
 static int g_cache_count = 0;
 static pthread_mutex_t g_cache_mtx = PTHREAD_MUTEX_INITIALIZER;
+
+static ha_climate_t g_clim_cache[MAX_CLIMATE_ENTITIES];
+static int g_clim_count = 0;
+static pthread_mutex_t g_clim_mtx = PTHREAD_MUTEX_INITIALIZER;
 
 static ha_hist_t g_hist[MAX_HIST_ENTITIES];
 static int g_hist_count = 0;
@@ -101,6 +106,45 @@ static const char *parse_json_str(const char *p, char *out, size_t out_len) {
     return (*p == '"') ? (p + 1) : p;
 }
 
+static const char *parse_str_array(const char *p, char dst[][24], int max_items,
+                                   size_t item_sz, int *out_cnt) {
+    *out_cnt = 0;
+    if (*p != '[') return p;
+    p++;
+    while (*p) {
+        p = skip_ws(p);
+        if (*p == ']') { p++; break; }
+        if (*p == ',') { p++; continue; }
+        if (*p == '"') {
+            char tmp[24];
+            p = parse_json_str(p, tmp, sizeof(tmp));
+            if (!p) break;
+            if (*out_cnt < max_items) {
+                snprintf((char *)dst + (*out_cnt) * item_sz, item_sz, "%s", tmp);
+                (*out_cnt)++;
+            }
+        } else {
+            p++;
+        }
+    }
+    return p;
+}
+
+static void upsert_climate_cache(const ha_climate_t *clim) {
+    pthread_mutex_lock(&g_clim_mtx);
+    for (int i = 0; i < g_clim_count; i++) {
+        if (strcmp(g_clim_cache[i].entity_id, clim->entity_id) == 0) {
+            g_clim_cache[i] = *clim;
+            pthread_mutex_unlock(&g_clim_mtx);
+            return;
+        }
+    }
+    if (g_clim_count < MAX_CLIMATE_ENTITIES) {
+        g_clim_cache[g_clim_count++] = *clim;
+    }
+    pthread_mutex_unlock(&g_clim_mtx);
+}
+
 /* Lightweight single-pass extractor for HA /api/states JSON array */
 static void parse_states_json(const char *json, ha_entity_t *dst, int *dst_cnt) {
     int cnt = 0;
@@ -123,6 +167,15 @@ static void parse_states_json(const char *json, ha_entity_t *dst, int *dst_cnt) 
         ent.brightness = -1;
         ent.valid = true;
 
+        ha_climate_t clim;
+        memset(&clim, 0, sizeof(clim));
+        clim.current_temp = -999.0f;
+        clim.target_temp = -999.0f;
+        clim.min_temp = 16.0f;
+        clim.max_temp = 32.0f;
+        clim.temp_step = 1.0f;
+        clim.valid = true;
+
         while (*p) {
             if (*p == '"') {
                 char key[64];
@@ -144,6 +197,32 @@ static void parse_states_json(const char *json, ha_entity_t *dst, int *dst_cnt) 
                         ent.brightness = atoi(p);
                         while (isdigit((unsigned char)*p)) p++;
                         continue;
+                    } else if (depth == 2 && strcmp(key, "current_temperature") == 0 &&
+                               (isdigit((unsigned char)*p) || *p == '-')) {
+                        clim.current_temp = (float)atof(p);
+                    } else if (depth == 2 && strcmp(key, "temperature") == 0 &&
+                               (isdigit((unsigned char)*p) || *p == '-')) {
+                        clim.target_temp = (float)atof(p);
+                    } else if (depth == 2 && strcmp(key, "min_temp") == 0 &&
+                               (isdigit((unsigned char)*p) || *p == '-')) {
+                        clim.min_temp = (float)atof(p);
+                    } else if (depth == 2 && strcmp(key, "max_temp") == 0 &&
+                               (isdigit((unsigned char)*p) || *p == '-')) {
+                        clim.max_temp = (float)atof(p);
+                    } else if (depth == 2 && strcmp(key, "target_temp_step") == 0 &&
+                               isdigit((unsigned char)*p)) {
+                        clim.temp_step = (float)atof(p);
+                    } else if (depth == 2 && strcmp(key, "fan_mode") == 0 && *p == '"') {
+                        p = parse_json_str(p, clim.fan_mode, sizeof(clim.fan_mode));
+                        continue;
+                    } else if (depth == 2 && strcmp(key, "hvac_modes") == 0 && *p == '[') {
+                        p = parse_str_array(p, (char (*)[24])clim.hvac_modes, HA_MAX_MODES,
+                                            sizeof(clim.hvac_modes[0]), &clim.hvac_mode_count);
+                        continue;
+                    } else if (depth == 2 && strcmp(key, "fan_modes") == 0 && *p == '[') {
+                        p = parse_str_array(p, clim.fan_modes, HA_MAX_MODES,
+                                            sizeof(clim.fan_modes[0]), &clim.fan_mode_count);
+                        continue;
                     }
                 }
                 continue;
@@ -160,6 +239,11 @@ static void parse_states_json(const char *json, ha_entity_t *dst, int *dst_cnt) 
         }
         if (ent.entity_id[0]) {
             dst[cnt++] = ent;
+            if (strncmp(ent.entity_id, "climate.", 8) == 0) {
+                snprintf(clim.entity_id, sizeof(clim.entity_id), "%s", ent.entity_id);
+                snprintf(clim.state, sizeof(clim.state), "%s", ent.state);
+                upsert_climate_cache(&clim);
+            }
         }
     }
     *dst_cnt = cnt;
@@ -446,6 +530,40 @@ bool ha_api_get_entity(const char *entity_id, ha_entity_t *out) {
     }
     pthread_mutex_unlock(&g_cache_mtx);
     return found;
+}
+
+bool ha_api_get_climate(const char *entity_id, ha_climate_t *out) {
+    if (!entity_id || !entity_id[0]) return false;
+    if (pthread_mutex_trylock(&g_clim_mtx) != 0) return false;
+    bool found = false;
+    for (int i = 0; i < g_clim_count; i++) {
+        if (strcmp(g_clim_cache[i].entity_id, entity_id) == 0) {
+            if (out) *out = g_clim_cache[i];
+            found = true;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&g_clim_mtx);
+    return found;
+}
+
+void ha_api_set_climate_optimistic(const char *entity_id, const char *hvac_mode,
+                                   float target_temp, const char *fan_mode) {
+    if (!entity_id || !entity_id[0]) return;
+    pthread_mutex_lock(&g_clim_mtx);
+    for (int i = 0; i < g_clim_count; i++) {
+        if (strcmp(g_clim_cache[i].entity_id, entity_id) == 0) {
+            if (hvac_mode && hvac_mode[0]) {
+                snprintf(g_clim_cache[i].state, sizeof(g_clim_cache[i].state), "%s", hvac_mode);
+            }
+            if (target_temp > -500.0f) g_clim_cache[i].target_temp = target_temp;
+            if (fan_mode && fan_mode[0]) {
+                snprintf(g_clim_cache[i].fan_mode, sizeof(g_clim_cache[i].fan_mode), "%s", fan_mode);
+            }
+            break;
+        }
+    }
+    pthread_mutex_unlock(&g_clim_mtx);
 }
 
 void ha_api_set_optimistic_state(const char *entity_id, const char *state) {

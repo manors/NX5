@@ -11,7 +11,20 @@ static int g_ioctrl_fd = -1;
 static int g_touch_fd = -1;
 static touch_info_t g_touch = {0, 1023, 0, 599, 0, 0, 0, 0, false, 0};
 
+static void clear_fb0(void) {
+    int fbd = open("/dev/fb0", O_RDWR | O_CLOEXEC);
+    if (fbd < 0) return;
+    uint32_t row[1024];
+    for (int i = 0; i < 1024; i++) row[i] = 0xFF11151C;
+    for (int y = 0; y < 1200; y++) {
+        if (write(fbd, row, sizeof(row)) <= 0) break;
+    }
+    close(fbd);
+}
+
 void hw_init(int brightness) {
+    clear_fb0();
+
     int vfd = open("/dev/vo", O_RDONLY | O_CLOEXEC);
     if (vfd >= 0) {
         uint32_t dev = 0;
@@ -37,7 +50,22 @@ void hw_init(int brightness) {
     } else {
         perror("open /dev/gl_ioctrl");
     }
-    (void)g_vo_fd;
+}
+
+void hw_deinit(void) {
+    if (g_ioctrl_fd >= 0) {
+        ioctl(g_ioctrl_fd, 0x867, 0); /* brightness = 0 */
+        ioctl(g_ioctrl_fd, 0x869, 0); /* bk_on_pio = 0 */
+        ioctl(g_ioctrl_fd, 0x86a, 1); /* bk_off_pio = 1 */
+        ioctl(g_ioctrl_fd, 0x866, 0); /* lcd_pwr_pio = 0 */
+        close(g_ioctrl_fd);
+        g_ioctrl_fd = -1;
+    }
+    clear_fb0();
+    if (g_vo_fd >= 0) {
+        close(g_vo_fd);
+        g_vo_fd = -1;
+    }
 }
 
 void hw_set_brightness(int level) {

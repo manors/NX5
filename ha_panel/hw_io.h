@@ -15,6 +15,7 @@ typedef struct {
 } touch_info_t;
 
 void hw_init(int brightness);
+void hw_deinit(void);
 void hw_set_brightness(int level);
 void hw_set_rgb(int r, int g, int b);
 void hw_set_key_led(int idx, bool on);
