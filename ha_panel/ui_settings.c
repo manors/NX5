@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 /* Physical Keys live badges */
 static lv_obj_t *g_key_badges[4];
@@ -127,7 +128,7 @@ static void build_led_tab(lv_obj_t *tab) {
     /* Left: RGB Ambient LED */
     lv_obj_t *c1 = lv_obj_create(tab);
     lv_obj_set_pos(c1, 0, 0);
-    lv_obj_set_size(c1, 540, 480);
+    lv_obj_set_size(c1, 550, 528);
     lv_obj_set_style_bg_color(c1, lv_color_hex(0x1E2430), 0);
     lv_obj_set_style_radius(c1, 12, 0);
     lv_obj_remove_flag(c1, LV_OBJ_FLAG_SCROLLABLE);
@@ -193,8 +194,8 @@ static void build_led_tab(lv_obj_t *tab) {
 
     /* Right: 4 Physical Key LEDs */
     lv_obj_t *c2 = lv_obj_create(tab);
-    lv_obj_set_pos(c2, 554, 0);
-    lv_obj_set_size(c2, 354, 480);
+    lv_obj_set_pos(c2, 562, 0);
+    lv_obj_set_size(c2, 366, 528);
     lv_obj_set_style_bg_color(c2, lv_color_hex(0x1E2430), 0);
     lv_obj_set_style_radius(c2, 12, 0);
     lv_obj_remove_flag(c2, LV_OBJ_FLAG_SCROLLABLE);
@@ -233,8 +234,8 @@ static void build_keys_tab(lv_obj_t *tab) {
     lv_obj_set_style_pad_all(tab, 12, 0);
     for (int i = 0; i < 4; i++) {
         lv_obj_t *row = lv_obj_create(tab);
-        lv_obj_set_pos(row, 0, i * 116);
-        lv_obj_set_size(row, 908, 98);
+        lv_obj_set_pos(row, 0, i * 135);
+        lv_obj_set_size(row, 928, 123);
         lv_obj_set_style_bg_color(row, lv_color_hex(0x1E2430), 0);
         lv_obj_set_style_radius(row, 12, 0);
         lv_obj_remove_flag(row, LV_OBJ_FLAG_SCROLLABLE);
@@ -353,7 +354,7 @@ static void ha_test_cb(lv_event_t *e) {
 static void build_ha_tab(lv_obj_t *tab) {
     lv_obj_set_style_pad_all(tab, 12, 0);
     lv_obj_t *card = lv_obj_create(tab);
-    lv_obj_set_size(card, 908, 480);
+    lv_obj_set_size(card, 928, 528);
     lv_obj_set_style_bg_color(card, lv_color_hex(0x1E2430), 0);
     lv_obj_set_style_radius(card, 12, 0);
     lv_obj_remove_flag(card, LV_OBJ_FLAG_SCROLLABLE);
@@ -519,7 +520,7 @@ static void build_screen_touch_tab(lv_obj_t *tab) {
     /* Left: Screen brightness & dead-pixel color test */
     lv_obj_t *c1 = lv_obj_create(tab);
     lv_obj_set_pos(c1, 0, 0);
-    lv_obj_set_size(c1, 360, 424);
+    lv_obj_set_size(c1, 360, 528);
     lv_obj_set_style_bg_color(c1, lv_color_hex(0x1E2430), 0);
     lv_obj_set_style_radius(c1, 12, 0);
     lv_obj_remove_flag(c1, LV_OBJ_FLAG_SCROLLABLE);
@@ -573,8 +574,8 @@ static void build_screen_touch_tab(lv_obj_t *tab) {
 
     /* Right: Interactive Touch Test Pad */
     g_touch_pad = lv_obj_create(tab);
-    lv_obj_set_pos(g_touch_pad, 376, 0);
-    lv_obj_set_size(g_touch_pad, 532, 480);
+    lv_obj_set_pos(g_touch_pad, 372, 0);
+    lv_obj_set_size(g_touch_pad, 556, 528);
     lv_obj_set_style_bg_color(g_touch_pad, lv_color_hex(0x141820), 0);
     lv_obj_set_style_border_color(g_touch_pad, lv_color_hex(0x3B82F6), 0);
     lv_obj_set_style_border_width(g_touch_pad, 2, 0);
@@ -602,6 +603,225 @@ static void build_screen_touch_tab(lv_obj_t *tab) {
     lv_timer_create(touch_info_timer_cb, 100, NULL);
 }
 
+static lv_obj_t *g_sys_status_lbl = NULL;
+static lv_obj_t *g_sys_msg_lbl = NULL;
+static lv_obj_t *g_sys_info_lbl = NULL;
+
+static void sys_refresh_status(void) {
+    bool has_hook = (access("/data/bin/start_app.sh", F_OK) == 0 &&
+                     access("/data/bin/data_app.sh", F_OK) == 0);
+    bool has_prod = (access("/data/productionTest", F_OK) == 0);
+    bool has_perm_db = (access("/data/dropbear/dropbearmulti", X_OK) == 0);
+    bool has_tmp_db  = (access("/tmp/dropbear/dropbearmulti", X_OK) == 0);
+    bool has_backup  = (access("/data/backup/orig_data", F_OK) == 0);
+
+    if (g_sys_status_lbl) {
+        lv_label_set_text_fmt(g_sys_status_lbl,
+            "Boot Mode: %s\n"
+            "Stock UI Blocked: %s\n"
+            "Dropbear SSH: %s | Backup: %s",
+            has_hook ? "Persistent (ha_panel autostart)" : "Temporary (Stock UI on reboot)",
+            has_prod ? "Yes (/data/productionTest)" : "No",
+            has_perm_db ? "/data/dropbear" : (has_tmp_db ? "/tmp/dropbear" : "None"),
+            has_backup ? "OK" : "Missing");
+    }
+
+    if (g_sys_info_lbl) {
+        FILE *fp = popen("df -h /data | tail -n 1 | awk '{print $2, $3, $4, $5}'; free -m | awk '/Mem:/{print $2, $3, $4}'; uptime | sed 's/^ *//'", "r");
+        if (fp) {
+            char d_info[128] = "-", m_info[128] = "-", u_info[192] = "-";
+            if (fgets(d_info, sizeof(d_info), fp)) d_info[strcspn(d_info, "\r\n")] = 0;
+            if (fgets(m_info, sizeof(m_info), fp)) m_info[strcspn(m_info, "\r\n")] = 0;
+            if (fgets(u_info, sizeof(u_info), fp)) u_info[strcspn(u_info, "\r\n")] = 0;
+            pclose(fp);
+            lv_label_set_text_fmt(g_sys_info_lbl,
+                "/data (Total Used Avail Use%%):\n  %s\n\n"
+                "RAM MB (Total Used Free):\n  %s\n\n"
+                "Uptime:\n  %s",
+                d_info, m_info, u_info);
+        }
+    }
+}
+
+static void sys_persist_cb(lv_event_t *e) {
+    (void)e;
+    int rc = system(
+        "mkdir -p /data/bin /data/root/.ssh /data/dropbear/etc; "
+        "if [ ! -x /data/dropbear/dropbearmulti ] && [ -x /tmp/dropbear/dropbearmulti ]; then "
+        "  cp -a /tmp/dropbear/* /data/dropbear/; "
+        "  for app in dropbear dbclient dropbearkey dropbearconvert scp; do "
+        "    ln -sf /data/dropbear/dropbearmulti /data/dropbear/$app; "
+        "  done; "
+        "  printf '#!/bin/sh\\n/data/dropbear/dropbear -p 22 -r /data/dropbear/etc/dropbear_ed25519_host_key -r /data/dropbear/etc/dropbear_rsa_host_key -P /tmp/dropbear.pid\\n' > /data/dropbear/start_dropbear.sh; "
+        "  chmod 755 /data/dropbear/start_dropbear.sh; "
+        "fi; "
+        "if [ -f /tmp/root_home/.ssh/authorized_keys ] && [ ! -f /data/root/.ssh/authorized_keys ]; then "
+        "  cp -f /tmp/root_home/.ssh/authorized_keys /data/root/.ssh/authorized_keys; "
+        "  chmod 700 /data/root /data/root/.ssh; chmod 600 /data/root/.ssh/authorized_keys; "
+        "fi; "
+        "touch /data/productionTest /data/bin/data_app.sh; "
+        "cat << 'EOF' > /data/bin/start_app.sh\n"
+        "#!/bin/sh\n"
+        "export PATH=$PATH:/system/bin:/system/user/bin\n"
+        "export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:/system/lib:/system/user/lib\n"
+        "mkdir -p /tmp/root_home/.ssh\n"
+        "cp -f /data/root/.ssh/authorized_keys /tmp/root_home/.ssh/authorized_keys 2>/dev/null\n"
+        "chmod 700 /tmp/root_home /tmp/root_home/.ssh\n"
+        "chmod 600 /tmp/root_home/.ssh/authorized_keys 2>/dev/null\n"
+        "umount /root 2>/dev/null\n"
+        "mount --bind /tmp/root_home /root\n"
+        "rm -f /nohup.out && ln -sf /tmp/nohup.out /nohup.out\n"
+        "rm -rf /etc/dropbear && ln -sf /data/dropbear/etc /etc/dropbear\n"
+        "[ -x /data/dropbear/start_dropbear.sh ] && /data/dropbear/start_dropbear.sh\n"
+        "pidof feeddog >/dev/null || /system/user/bin/feeddog </dev/null >/dev/null 2>&1 &\n"
+        "(\n"
+        "  sleep 1\n"
+        "  ifconfig wlan0 up 2>/dev/null\n"
+        "  pidof wpa_supplicant >/dev/null || /system/bin/wpa_supplicant -B -D nl80211 -i wlan0 -c /data/etc/wpa_supplicant.config\n"
+        "  ps | grep -q '[u]dhcpc -i wlan0' || udhcpc -i wlan0 -b\n"
+        "  ifconfig eth0 0.0.0.0 2>/dev/null\n"
+        "  ps | grep -q '[u]dhcpc -i eth0' || udhcpc -i eth0 -p /tmp/udhcpc_eth0.pid -b\n"
+        "  [ -x /data/bin/ha_panel ] && (pidof ha_panel >/dev/null || /data/bin/ha_panel </dev/null >/tmp/ha_panel.log 2>&1 &)\n"
+        ") </dev/null >/dev/null 2>&1 &\n"
+        "EOF\n"
+        "chmod 755 /data/bin/start_app.sh; sync"
+    );
+    if (g_sys_msg_lbl) {
+        lv_label_set_text(g_sys_msg_lbl, rc == 0
+            ? "Persistent install complete!\nStock UI blocked via /data/productionTest; ha_panel will start directly on boot."
+            : "Persistent install failed (check logs).");
+    }
+    sys_refresh_status();
+}
+
+static void sys_restore_cb(lv_event_t *e) {
+    (void)e;
+    int rc = system("rm -f /data/productionTest /data/bin/start_app.sh /data/bin/data_app.sh; sync");
+    if (g_sys_msg_lbl) {
+        lv_label_set_text(g_sys_msg_lbl, rc == 0
+            ? "Autostart hook removed.\nDevice will boot into Stock UI on next reboot."
+            : "Failed to remove autostart hook.");
+    }
+    sys_refresh_status();
+}
+
+static void sys_backup_cb(lv_event_t *e) {
+    (void)e;
+    int rc = system("mkdir -p /data/backup/orig_data && cp -a /data/etc /data/config /data/backup/orig_data/ 2>/dev/null; sync");
+    if (g_sys_msg_lbl) {
+        lv_label_set_text(g_sys_msg_lbl, rc == 0
+            ? "Saved /data/etc & /data/config to /data/backup/orig_data/."
+            : "Backup completed with warnings (missing optional dirs).");
+    }
+    sys_refresh_status();
+}
+
+static void sys_reboot_cb(lv_event_t *e) {
+    (void)e;
+    if (g_sys_msg_lbl) lv_label_set_text(g_sys_msg_lbl, "Rebooting device...");
+    system("sync && reboot");
+}
+
+static void sys_refresh_cb(lv_event_t *e) {
+    (void)e;
+    sys_refresh_status();
+}
+
+static void build_system_tab(lv_obj_t *tab) {
+    lv_obj_set_style_pad_all(tab, 12, 0);
+
+    /* Left: Boot Mode & Install Actions */
+    lv_obj_t *c1 = lv_obj_create(tab);
+    lv_obj_set_pos(c1, 0, 0);
+    lv_obj_set_size(c1, 458, 528);
+    lv_obj_set_style_bg_color(c1, lv_color_hex(0x1E2430), 0);
+    lv_obj_set_style_radius(c1, 12, 0);
+    lv_obj_remove_flag(c1, LV_OBJ_FLAG_SCROLLABLE);
+
+    lv_obj_t *t1 = lv_label_create(c1);
+    lv_obj_set_style_text_font(t1, &lv_font_montserrat_20, 0);
+    lv_label_set_text(t1, "System & Boot Mode");
+    lv_obj_set_pos(t1, 0, 0);
+
+    g_sys_status_lbl = lv_label_create(c1);
+    lv_obj_set_pos(g_sys_status_lbl, 0, 42);
+    lv_obj_set_size(g_sys_status_lbl, 426, 96);
+    lv_label_set_long_mode(g_sys_status_lbl, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_color(g_sys_status_lbl, lv_color_hex(0x93C5FD), 0);
+
+    lv_obj_t *b_persist = lv_button_create(c1);
+    lv_obj_set_pos(b_persist, 0, 152);
+    lv_obj_set_size(b_persist, 420, 48);
+    lv_obj_set_style_bg_color(b_persist, lv_color_hex(0x2563EB), 0);
+    lv_obj_add_event_cb(b_persist, sys_persist_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *lp = lv_label_create(b_persist);
+    lv_label_set_text(lp, "Persistent Install (Auto-Start ha_panel)");
+    lv_obj_center(lp);
+
+    lv_obj_t *b_restore = lv_button_create(c1);
+    lv_obj_set_pos(b_restore, 0, 214);
+    lv_obj_set_size(b_restore, 420, 48);
+    lv_obj_set_style_bg_color(b_restore, lv_color_hex(0xD97706), 0);
+    lv_obj_add_event_cb(b_restore, sys_restore_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *lr = lv_label_create(b_restore);
+    lv_label_set_text(lr, "Restore Default UI (Disable Auto-Start)");
+    lv_obj_center(lr);
+
+    lv_obj_t *b_reboot = lv_button_create(c1);
+    lv_obj_set_pos(b_reboot, 0, 276);
+    lv_obj_set_size(b_reboot, 204, 46);
+    lv_obj_set_style_bg_color(b_reboot, lv_color_hex(0xDC2626), 0);
+    lv_obj_add_event_cb(b_reboot, sys_reboot_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *lrb = lv_label_create(b_reboot);
+    lv_label_set_text(lrb, "Reboot Device");
+    lv_obj_center(lrb);
+
+    lv_obj_t *b_bak = lv_button_create(c1);
+    lv_obj_set_pos(b_bak, 216, 276);
+    lv_obj_set_size(b_bak, 204, 46);
+    lv_obj_set_style_bg_color(b_bak, lv_color_hex(0x059669), 0);
+    lv_obj_add_event_cb(b_bak, sys_backup_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *lbk = lv_label_create(b_bak);
+    lv_label_set_text(lbk, "Backup /data");
+    lv_obj_center(lbk);
+
+    g_sys_msg_lbl = lv_label_create(c1);
+    lv_obj_set_pos(g_sys_msg_lbl, 0, 340);
+    lv_obj_set_size(g_sys_msg_lbl, 426, 140);
+    lv_label_set_long_mode(g_sys_msg_lbl, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_color(g_sys_msg_lbl, lv_color_hex(0x6EE7B7), 0);
+    lv_label_set_text(g_sys_msg_lbl, "Tip: Temporary deploy leaves Stock UI intact until you choose Persistent Install.");
+
+    /* Right: System Info */
+    lv_obj_t *c2 = lv_obj_create(tab);
+    lv_obj_set_pos(c2, 470, 0);
+    lv_obj_set_size(c2, 458, 528);
+    lv_obj_set_style_bg_color(c2, lv_color_hex(0x1E2430), 0);
+    lv_obj_set_style_radius(c2, 12, 0);
+    lv_obj_remove_flag(c2, LV_OBJ_FLAG_SCROLLABLE);
+
+    lv_obj_t *t2 = lv_label_create(c2);
+    lv_obj_set_style_text_font(t2, &lv_font_montserrat_20, 0);
+    lv_label_set_text(t2, "Device Status");
+    lv_obj_set_pos(t2, 0, 0);
+
+    lv_obj_t *b_ref = lv_button_create(c2);
+    lv_obj_set_size(b_ref, 100, 34);
+    lv_obj_align(b_ref, LV_ALIGN_TOP_RIGHT, 0, -2);
+    lv_obj_add_event_cb(b_ref, sys_refresh_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *lrf = lv_label_create(b_ref);
+    lv_label_set_text(lrf, "Refresh");
+    lv_obj_center(lrf);
+
+    g_sys_info_lbl = lv_label_create(c2);
+    lv_obj_set_pos(g_sys_info_lbl, 0, 48);
+    lv_obj_set_size(g_sys_info_lbl, 426, 440);
+    lv_label_set_long_mode(g_sys_info_lbl, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_color(g_sys_info_lbl, lv_color_hex(0xD1D5DB), 0);
+
+    sys_refresh_status();
+}
+
 void ui_settings_create(lv_obj_t *parent, lv_obj_t *top_status_label) {
     lv_obj_set_style_pad_all(parent, 0, 0);
 
@@ -617,10 +837,12 @@ void ui_settings_create(lv_obj_t *parent, lv_obj_t *top_status_label) {
     lv_obj_t *t_keys = lv_tabview_add_tab(tv, "Physical Keys");
     lv_obj_t *t_ha   = lv_tabview_add_tab(tv, "Home Assistant");
     lv_obj_t *t_scr  = lv_tabview_add_tab(tv, "Screen & Touch");
+    lv_obj_t *t_sys  = lv_tabview_add_tab(tv, "System");
 
     ui_network_create(t_net, top_status_label);
     build_led_tab(t_led);
     build_keys_tab(t_keys);
     build_ha_tab(t_ha);
     build_screen_touch_tab(t_scr);
+    build_system_tab(t_sys);
 }
