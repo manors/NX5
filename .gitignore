@@ -4,3 +4,10 @@ build_dropbear/
 .deps/
 ha_panel/build/
 ha_panel/ha_panel
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+*.log
+*.tmp

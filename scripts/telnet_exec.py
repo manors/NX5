@@ -3,9 +3,24 @@
 
 import argparse
 import os
+import subprocess
 import sys
-import telnetlib
 import time
+
+_ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_PYLIBS = os.path.join(os.environ.get("DEPS_DIR", os.path.join(_ROOT_DIR, ".deps")), "pylibs")
+if os.path.isdir(_PYLIBS) and _PYLIBS not in sys.path:
+    sys.path.insert(0, _PYLIBS)
+
+try:
+    import telnetlib
+except ImportError:
+    print(f"Installing standard-telnetlib into {_PYLIBS} ...")
+    os.makedirs(_PYLIBS, exist_ok=True)
+    subprocess.check_call([sys.executable, "-m", "pip", "install", "--no-cache-dir", "--target", _PYLIBS, "standard-telnetlib"])
+    if _PYLIBS not in sys.path:
+        sys.path.insert(0, _PYLIBS)
+    import telnetlib
 
 
 def default_host() -> str:

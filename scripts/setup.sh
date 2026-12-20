@@ -14,6 +14,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 [ -f "$SCRIPT_DIR/env.sh" ] && . "$SCRIPT_DIR/env.sh"
+ensure_host_deps ssh
 
 HOST="${1:-${NX5_HOST:?Set NX5_HOST in scripts/env.sh or pass as arg 1}}"
 TELNET_PASS="${2:-${NX5_TELNET_PASS:-123456}}"
