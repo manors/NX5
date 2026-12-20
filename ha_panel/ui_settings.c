@@ -312,9 +312,30 @@ static void ha_test_cb(lv_event_t *e) {
     lv_label_set_text(g_ha_msg_lbl, buf);
 }
 
+static lv_obj_t *g_ha_ed_bar = NULL;
+static lv_obj_t *g_ha_ed_sw = NULL;
+
+static void sync_ha_edit_bar_style(bool on) {
+    if (!g_ha_ed_bar) return;
+    lv_obj_set_style_border_color(g_ha_ed_bar, lv_color_hex(on ? 0xF59E0B : 0x374151), 0);
+    lv_obj_set_style_bg_color(g_ha_ed_bar, lv_color_hex(on ? 0x2D2418 : 0x252D3D), 0);
+}
+
 static void edit_mode_sw_cb(lv_event_t *e) {
     lv_obj_t *sw = lv_event_get_target(e);
-    ui_dashboard_set_edit_mode(lv_obj_has_state(sw, LV_STATE_CHECKED));
+    bool on = lv_obj_has_state(sw, LV_STATE_CHECKED);
+    ui_dashboard_set_edit_mode(on);
+    sync_ha_edit_bar_style(on);
+}
+
+static void edit_mode_bar_cb(lv_event_t *e) {
+    (void)e;
+    if (!g_ha_ed_sw) return;
+    bool on = !lv_obj_has_state(g_ha_ed_sw, LV_STATE_CHECKED);
+    if (on) lv_obj_add_state(g_ha_ed_sw, LV_STATE_CHECKED);
+    else lv_obj_remove_state(g_ha_ed_sw, LV_STATE_CHECKED);
+    ui_dashboard_set_edit_mode(on);
+    sync_ha_edit_bar_style(on);
 }
 
 static void build_ha_tab(lv_obj_t *tab) {
@@ -327,35 +348,59 @@ static void build_ha_tab(lv_obj_t *tab) {
 
     lv_obj_t *t = lv_label_create(card);
     lv_obj_set_style_text_font(t, &lv_font_montserrat_20, 0);
-    lv_label_set_text(t, "Home Assistant API Configuration");
+    lv_label_set_text(t, "Home Assistant Configuration");
     lv_obj_set_pos(t, 0, 0);
 
+    /* Prominent, easy-to-tap Card Edit Mode bar */
+    g_ha_ed_bar = lv_obj_create(card);
+    lv_obj_set_pos(g_ha_ed_bar, 0, 34);
+    lv_obj_set_size(g_ha_ed_bar, 892, 54);
+    lv_obj_set_style_radius(g_ha_ed_bar, 10, 0);
+    lv_obj_set_style_border_width(g_ha_ed_bar, 2, 0);
+    lv_obj_set_style_pad_hor(g_ha_ed_bar, 16, 0);
+    lv_obj_set_style_pad_ver(g_ha_ed_bar, 8, 0);
+    lv_obj_remove_flag(g_ha_ed_bar, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_event_cb(g_ha_ed_bar, edit_mode_bar_cb, LV_EVENT_CLICKED, NULL);
+
+    lv_obj_t *ed_lbl = lv_label_create(g_ha_ed_bar);
+    lv_obj_set_style_text_font(ed_lbl, &lv_font_montserrat_16, 0);
+    lv_obj_set_style_text_color(ed_lbl, lv_color_hex(0xFBBF24), 0);
+    lv_label_set_text(ed_lbl, "Card Edit Mode  (Tap cards/panels on Dashboard to edit)");
+    lv_obj_align(ed_lbl, LV_ALIGN_LEFT_MID, 0, 0);
+
+    g_ha_ed_sw = lv_switch_create(g_ha_ed_bar);
+    lv_obj_set_size(g_ha_ed_sw, 64, 32);
+    lv_obj_align(g_ha_ed_sw, LV_ALIGN_RIGHT_MID, 0, 0);
+    if (ui_dashboard_get_edit_mode()) lv_obj_add_state(g_ha_ed_sw, LV_STATE_CHECKED);
+    lv_obj_add_event_cb(g_ha_ed_sw, edit_mode_sw_cb, LV_EVENT_VALUE_CHANGED, NULL);
+    sync_ha_edit_bar_style(ui_dashboard_get_edit_mode());
+
     lv_obj_t *lu = lv_label_create(card);
-    lv_obj_set_pos(lu, 0, 52);
+    lv_obj_set_pos(lu, 0, 110);
     lv_label_set_text(lu, "HA URL:");
     g_ta_ha_url = lv_textarea_create(card);
-    lv_obj_set_pos(g_ta_ha_url, 140, 44);
-    lv_obj_set_size(g_ta_ha_url, 600, 42);
+    lv_obj_set_pos(g_ta_ha_url, 140, 102);
+    lv_obj_set_size(g_ta_ha_url, 752, 42);
     lv_textarea_set_one_line(g_ta_ha_url, true);
     lv_textarea_set_text(g_ta_ha_url, g_cfg.ha_url);
     lv_obj_add_event_cb(g_ta_ha_url, ha_ta_focus_cb, LV_EVENT_ALL, NULL);
 
     lv_obj_t *lt = lv_label_create(card);
-    lv_obj_set_pos(lt, 0, 108);
+    lv_obj_set_pos(lt, 0, 164);
     lv_label_set_text(lt, "Access Token:");
     g_ta_ha_tok = lv_textarea_create(card);
-    lv_obj_set_pos(g_ta_ha_tok, 140, 100);
-    lv_obj_set_size(g_ta_ha_tok, 600, 40);
+    lv_obj_set_pos(g_ta_ha_tok, 140, 156);
+    lv_obj_set_size(g_ta_ha_tok, 752, 40);
     lv_textarea_set_one_line(g_ta_ha_tok, true);
     lv_textarea_set_password_mode(g_ta_ha_tok, true);
     lv_textarea_set_text(g_ta_ha_tok, g_cfg.ha_token);
     lv_obj_add_event_cb(g_ta_ha_tok, ha_ta_focus_cb, LV_EVENT_ALL, NULL);
 
     lv_obj_t *lip = lv_label_create(card);
-    lv_obj_set_pos(lip, 0, 162);
+    lv_obj_set_pos(lip, 0, 218);
     lv_label_set_text(lip, "LAN IP (Opt):");
     g_ta_ha_ip = lv_textarea_create(card);
-    lv_obj_set_pos(g_ta_ha_ip, 140, 154);
+    lv_obj_set_pos(g_ta_ha_ip, 140, 210);
     lv_obj_set_size(g_ta_ha_ip, 260, 40);
     lv_textarea_set_one_line(g_ta_ha_ip, true);
     lv_textarea_set_placeholder_text(g_ta_ha_ip, "e.g. 192.168.0.100");
@@ -364,37 +409,29 @@ static void build_ha_tab(lv_obj_t *tab) {
 
     g_cb_ha_insec = lv_checkbox_create(card);
     lv_checkbox_set_text(g_cb_ha_insec, "Ignore SSL Verify");
-    lv_obj_set_pos(g_cb_ha_insec, 420, 162);
+    lv_obj_set_pos(g_cb_ha_insec, 420, 218);
     if (g_cfg.ha_insecure) lv_obj_add_state(g_cb_ha_insec, LV_STATE_CHECKED);
 
     lv_obj_t *save_btn = lv_button_create(card);
-    lv_obj_set_pos(save_btn, 140, 212);
-    lv_obj_set_size(save_btn, 140, 42);
+    lv_obj_set_pos(save_btn, 140, 266);
+    lv_obj_set_size(save_btn, 160, 44);
     lv_obj_add_event_cb(save_btn, ha_save_cb, LV_EVENT_CLICKED, NULL);
     lv_obj_t *sl = lv_label_create(save_btn);
     lv_label_set_text(sl, "Save Config");
     lv_obj_center(sl);
 
     lv_obj_t *test_btn = lv_button_create(card);
-    lv_obj_set_pos(test_btn, 300, 212);
-    lv_obj_set_size(test_btn, 180, 42);
+    lv_obj_set_pos(test_btn, 320, 266);
+    lv_obj_set_size(test_btn, 190, 44);
     lv_obj_set_style_bg_color(test_btn, lv_color_hex(0x059669), 0);
     lv_obj_add_event_cb(test_btn, ha_test_cb, LV_EVENT_CLICKED, NULL);
     lv_obj_t *tl = lv_label_create(test_btn);
     lv_label_set_text(tl, "Test Connection");
     lv_obj_center(tl);
 
-    lv_obj_t *ed_lbl = lv_label_create(card);
-    lv_obj_set_pos(ed_lbl, 520, 222);
-    lv_label_set_text(ed_lbl, "Card Edit Mode:");
-    lv_obj_t *ed_sw = lv_switch_create(card);
-    lv_obj_set_pos(ed_sw, 660, 216);
-    if (ui_dashboard_get_edit_mode()) lv_obj_add_state(ed_sw, LV_STATE_CHECKED);
-    lv_obj_add_event_cb(ed_sw, edit_mode_sw_cb, LV_EVENT_VALUE_CHANGED, NULL);
-
     g_ha_msg_lbl = lv_label_create(card);
-    lv_obj_set_pos(g_ha_msg_lbl, 140, 268);
-    lv_obj_set_size(g_ha_msg_lbl, 600, 110);
+    lv_obj_set_pos(g_ha_msg_lbl, 140, 324);
+    lv_obj_set_size(g_ha_msg_lbl, 752, 120);
     lv_label_set_long_mode(g_ha_msg_lbl, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_color(g_ha_msg_lbl, lv_color_hex(0x6EE7B7), 0);
     lv_label_set_text(g_ha_msg_lbl, "LAN IP overrides DNS for IPv6-only domains while keeping TLS SNI");
@@ -817,8 +854,6 @@ void ui_settings_create(lv_obj_t *parent, lv_obj_t *top_status_label) {
     lv_tabview_set_tab_bar_size(tv, 48);
     lv_obj_set_size(tv, 952, 600);
     lv_obj_set_style_bg_opa(tv, LV_OPA_TRANSP, 0);
-    /* Disable horizontal swipe switching to avoid accidental tab changes when dragging sliders */
-    lv_obj_remove_flag(lv_tabview_get_content(tv), LV_OBJ_FLAG_SCROLLABLE);
 
     lv_obj_t *t_net  = lv_tabview_add_tab(tv, "Network");
     lv_obj_t *t_led  = lv_tabview_add_tab(tv, "Ambient LED");

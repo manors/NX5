@@ -3,8 +3,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 dash_cfg_t g_dash;
+static time_t g_dash_mtime = 0;
+static off_t g_dash_size = 0;
 
 dash_node_t *dash_node_create(const char *type) {
     dash_node_t *n = calloc(1, sizeof(dash_node_t));
@@ -333,39 +336,36 @@ static const char *parse_page(const char *p, dash_page_t *pg) {
     return NULL;
 }
 
-void dash_cfg_load(void) {
-    set_defaults();
-    FILE *fp = fopen(DASH_CFG_PATH, "r");
-    if (!fp) {
-        dash_cfg_save();
-        return;
-    }
+/* Returns 1 on valid parse, 0 if missing, -1 if invalid */
+static int parse_file_into(const char *path, dash_cfg_t *parsed) {
+    FILE *fp = fopen(path, "r");
+    if (!fp) return 0;
     fseek(fp, 0, SEEK_END);
     long sz = ftell(fp);
     fseek(fp, 0, SEEK_SET);
     if (sz <= 0 || sz > 262144) {
         fclose(fp);
-        return;
+        return -1;
     }
     char *buf = malloc((size_t)sz + 1);
-    if (!buf) { fclose(fp); return; }
+    if (!buf) { fclose(fp); return -1; }
     size_t n = fread(buf, 1, (size_t)sz, fp);
     fclose(fp);
     buf[n] = '\0';
 
-    dash_cfg_t *parsed = calloc(1, sizeof(dash_cfg_t));
-    if (!parsed) { free(buf); return; }
+    memset(parsed, 0, sizeof(*parsed));
     parsed->grid_columns = DASH_GRID_COLS;
     parsed->grid_rows = DASH_GRID_ROWS;
 
     const char *p = skip_ws(buf);
     bool ok = false;
+    bool closed = false;
     if (*p == '{') {
         p++;
         ok = true;
         while (*p) {
             p = skip_ws(p);
-            if (*p == '}') break;
+            if (*p == '}') { p++; closed = true; break; }
             if (*p == ',') { p++; continue; }
             char key[32];
             p = parse_str(p, key, sizeof(key));
@@ -397,11 +397,36 @@ void dash_cfg_load(void) {
             if (!p || !ok) { ok = false; break; }
         }
     }
+    bool trailing_ok = (p && *skip_ws(p) == '\0');
     free(buf);
 
-    if (ok && parsed->page_count > 0) {
+    if (ok && closed && trailing_ok && parsed->page_count > 0) {
         if (parsed->grid_columns < 1 || parsed->grid_columns > 16) parsed->grid_columns = DASH_GRID_COLS;
         if (parsed->grid_rows < 1 || parsed->grid_rows > 16) parsed->grid_rows = DASH_GRID_ROWS;
+        return 1;
+    }
+    return -1;
+}
+
+static void record_file_stat(void) {
+    struct stat st;
+    if (stat(DASH_CFG_PATH, &st) == 0) {
+        g_dash_mtime = st.st_mtime;
+        g_dash_size = st.st_size;
+    }
+}
+
+void dash_cfg_load(void) {
+    set_defaults();
+    dash_cfg_t *parsed = calloc(1, sizeof(dash_cfg_t));
+    if (!parsed) return;
+    int rc = parse_file_into(DASH_CFG_PATH, parsed);
+    if (rc == 0) {
+        free(parsed);
+        dash_cfg_save();
+        return;
+    }
+    if (rc == 1) {
         cfg_clear(&g_dash);
         g_dash = *parsed;
         free(parsed);
@@ -409,6 +434,29 @@ void dash_cfg_load(void) {
         cfg_clear(parsed);
         free(parsed);
     }
+    record_file_stat();
+}
+
+int dash_cfg_check_reload(void) {
+    struct stat st;
+    if (stat(DASH_CFG_PATH, &st) != 0) return 0;
+    if (st.st_mtime == g_dash_mtime && st.st_size == g_dash_size) return 0;
+
+    g_dash_mtime = st.st_mtime;
+    g_dash_size = st.st_size;
+
+    dash_cfg_t *parsed = calloc(1, sizeof(dash_cfg_t));
+    if (!parsed) return -1;
+    int rc = parse_file_into(DASH_CFG_PATH, parsed);
+    if (rc == 1) {
+        cfg_clear(&g_dash);
+        g_dash = *parsed;
+        free(parsed);
+        return 1;
+    }
+    cfg_clear(parsed);
+    free(parsed);
+    return -1;
 }
 
 static void write_escaped(FILE *fp, const char *s) {
@@ -497,5 +545,6 @@ bool dash_cfg_save(void) {
     }
     fprintf(fp, "  ]\n}\n");
     fclose(fp);
+    record_file_stat();
     return true;
 }

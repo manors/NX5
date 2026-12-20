@@ -221,14 +221,14 @@ void ui_network_create(lv_obj_t *parent, lv_obj_t *top_status_label) {
     lv_obj_set_size(g_wifi_list, 436, 364);
     lv_obj_set_style_bg_color(g_wifi_list, lv_color_hex(0x141820), 0);
 
-    /* Right card: Ethernet & Ping */
-    lv_obj_t *eth_card = make_card(parent, 476, 90, 452, 438);
+    /* Top-right panel: Ethernet (eth0) */
+    lv_obj_t *eth_card = make_card(parent, 476, 90, 452, 240);
     lv_obj_remove_flag(eth_card, LV_OBJ_FLAG_SCROLLABLE);
 
     lv_obj_t *eth_title = lv_label_create(eth_card);
-    lv_obj_set_pos(eth_title, 0, 2);
+    lv_obj_set_pos(eth_title, 0, 0);
     lv_obj_set_style_text_font(eth_title, &lv_font_montserrat_20, 0);
-    lv_label_set_text(eth_title, "Ethernet & Ping");
+    lv_label_set_text(eth_title, "Ethernet (eth0)");
 
     lv_obj_t *dhcp_lbl = lv_label_create(eth_card);
     lv_obj_set_pos(dhcp_lbl, 0, 36);
@@ -280,26 +280,34 @@ void ui_network_create(lv_obj_t *parent, lv_obj_t *top_status_label) {
     if (g_cfg.eth_dhcp) lv_obj_add_state(g_ta_gw, LV_STATE_DISABLED);
     lv_obj_add_event_cb(g_ta_gw, ta_focus_cb, LV_EVENT_ALL, NULL);
 
-    /* Ping Test row */
-    g_ta_ping = lv_textarea_create(eth_card);
-    lv_obj_set_pos(g_ta_ping, 0, 200);
-    lv_obj_set_size(g_ta_ping, 224, 36);
+    /* Bottom-right independent panel: Network Ping Test */
+    lv_obj_t *ping_card = make_card(parent, 476, 342, 452, 186);
+    lv_obj_remove_flag(ping_card, LV_OBJ_FLAG_SCROLLABLE);
+
+    lv_obj_t *ping_title = lv_label_create(ping_card);
+    lv_obj_set_pos(ping_title, 0, 0);
+    lv_obj_set_style_text_font(ping_title, &lv_font_montserrat_20, 0);
+    lv_label_set_text(ping_title, "Network Ping Test");
+
+    g_ta_ping = lv_textarea_create(ping_card);
+    lv_obj_set_pos(g_ta_ping, 0, 36);
+    lv_obj_set_size(g_ta_ping, 286, 38);
     lv_textarea_set_one_line(g_ta_ping, true);
     lv_textarea_set_text(g_ta_ping, "8.8.8.8");
     lv_obj_add_event_cb(g_ta_ping, ta_focus_cb, LV_EVENT_ALL, NULL);
 
-    lv_obj_t *ping_btn = lv_button_create(eth_card);
-    lv_obj_set_pos(ping_btn, 234, 200);
-    lv_obj_set_size(ping_btn, 112, 36);
+    lv_obj_t *ping_btn = lv_button_create(ping_card);
+    lv_obj_set_pos(ping_btn, 296, 36);
+    lv_obj_set_size(ping_btn, 124, 38);
     lv_obj_set_style_bg_color(ping_btn, lv_color_hex(0x059669), 0);
     lv_obj_add_event_cb(ping_btn, ping_btn_cb, LV_EVENT_CLICKED, NULL);
     lv_obj_t *ping_lbl = lv_label_create(ping_btn);
     lv_label_set_text(ping_lbl, "Ping Test");
     lv_obj_center(ping_lbl);
 
-    g_msg_lbl = lv_label_create(eth_card);
-    lv_obj_set_pos(g_msg_lbl, 0, 246);
-    lv_obj_set_size(g_msg_lbl, 420, 110);
+    g_msg_lbl = lv_label_create(ping_card);
+    lv_obj_set_pos(g_msg_lbl, 0, 84);
+    lv_obj_set_size(g_msg_lbl, 420, 74);
     lv_label_set_long_mode(g_msg_lbl, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_color(g_msg_lbl, lv_color_hex(0x6EE7B7), 0);
     lv_label_set_text(g_msg_lbl, "Ready");

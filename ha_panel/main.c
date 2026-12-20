@@ -1,6 +1,7 @@
 #include "lvgl.h"
 #include "app_cfg.h"
 #include "app_fonts.h"
+#include "dash_cfg.h"
 #include "ha_api.h"
 #include "hw_io.h"
 #include "ui_dashboard.h"
@@ -28,6 +29,85 @@ static void key_poll_timer_cb(lv_timer_t *t) {
     uint8_t mask = 0x0F;
     if (hw_poll_keys(&mask)) {
         ui_settings_update_keys(mask);
+    }
+}
+
+static void toast_del_cb(lv_timer_t *t) {
+    lv_obj_t *obj = (lv_obj_t *)lv_timer_get_user_data(t);
+    if (obj) lv_obj_delete(obj);
+    lv_timer_delete(t);
+}
+
+static void show_cfg_toast(const char *msg) {
+    lv_obj_t *toast = lv_obj_create(lv_layer_top());
+    lv_obj_set_size(toast, 360, 44);
+    lv_obj_align(toast, LV_ALIGN_TOP_MID, 0, 14);
+    lv_obj_set_style_bg_color(toast, lv_color_hex(0x065F46), 0);
+    lv_obj_set_style_border_color(toast, lv_color_hex(0x10B981), 0);
+    lv_obj_set_style_border_width(toast, 1, 0);
+    lv_obj_set_style_radius(toast, 10, 0);
+    lv_obj_remove_flag(toast, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t *lbl = lv_label_create(toast);
+    lv_obj_set_style_text_color(lbl, lv_color_hex(0xFFFFFF), 0);
+    lv_label_set_text(lbl, msg);
+    lv_obj_center(lbl);
+    lv_timer_create(toast_del_cb, 2200, toast);
+}
+
+static void err_modal_ok_cb(lv_event_t *e) {
+    lv_obj_t *modal = (lv_obj_t *)lv_event_get_user_data(e);
+    if (modal) lv_obj_delete(modal);
+}
+
+static void show_cfg_error_modal(void) {
+    lv_obj_t *modal = lv_obj_create(lv_layer_top());
+    lv_obj_set_size(modal, 1024, 600);
+    lv_obj_set_style_bg_color(modal, lv_color_hex(0x000000), 0);
+    lv_obj_set_style_bg_opa(modal, LV_OPA_70, 0);
+    lv_obj_set_style_border_width(modal, 0, 0);
+    lv_obj_remove_flag(modal, LV_OBJ_FLAG_SCROLLABLE);
+
+    lv_obj_t *box = lv_obj_create(modal);
+    lv_obj_set_size(box, 540, 210);
+    lv_obj_center(box);
+    lv_obj_set_style_bg_color(box, lv_color_hex(0x1E2430), 0);
+    lv_obj_set_style_border_color(box, lv_color_hex(0xEF4444), 0);
+    lv_obj_set_style_border_width(box, 2, 0);
+    lv_obj_set_style_radius(box, 14, 0);
+    lv_obj_set_style_pad_all(box, 20, 0);
+    lv_obj_remove_flag(box, LV_OBJ_FLAG_SCROLLABLE);
+
+    lv_obj_t *t = lv_label_create(box);
+    lv_obj_set_style_text_font(t, &lv_font_montserrat_20, 0);
+    lv_obj_set_style_text_color(t, lv_color_hex(0xF87171), 0);
+    lv_label_set_text(t, "Invalid ha_dashboard.json");
+    lv_obj_set_pos(t, 0, 0);
+
+    lv_obj_t *msg = lv_label_create(box);
+    lv_obj_set_pos(msg, 0, 42);
+    lv_obj_set_size(msg, 496, 68);
+    lv_label_set_long_mode(msg, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_color(msg, lv_color_hex(0xE5E7EB), 0);
+    lv_label_set_text(msg, "Configuration reload was cancelled and reverted to the previous valid layout.");
+
+    lv_obj_t *ok = lv_button_create(box);
+    lv_obj_set_size(ok, 140, 42);
+    lv_obj_align(ok, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
+    lv_obj_set_style_bg_color(ok, lv_color_hex(0xDC2626), 0);
+    lv_obj_add_event_cb(ok, err_modal_ok_cb, LV_EVENT_CLICKED, modal);
+    lv_obj_t *ol = lv_label_create(ok);
+    lv_label_set_text(ol, "OK");
+    lv_obj_center(ol);
+}
+
+static void cfg_watch_timer_cb(lv_timer_t *t) {
+    (void)t;
+    int rc = dash_cfg_check_reload();
+    if (rc == 1) {
+        ui_dashboard_rebuild();
+        show_cfg_toast("ha_dashboard.json reloaded");
+    } else if (rc == -1) {
+        show_cfg_error_modal();
     }
 }
 
@@ -100,6 +180,7 @@ int main(void) {
     lv_timer_create(status_timer_cb, 5000, NULL);
     lv_timer_create(dash_timer_cb, 500, NULL);
     lv_timer_create(key_poll_timer_cb, 50, NULL);
+    lv_timer_create(cfg_watch_timer_cb, 1500, NULL);
 
     while (1) {
         uint32_t ms = lv_timer_handler();

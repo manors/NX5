@@ -68,5 +68,7 @@ void dash_subpage_remove_item(dash_subpage_t *sp, int idx);
 
 void dash_cfg_load(void);
 bool dash_cfg_save(void);
+/* Returns 1 if reloaded, -1 if file changed but invalid (reverted), 0 if unchanged */
+int dash_cfg_check_reload(void);
 
 #endif
