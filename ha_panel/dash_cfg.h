@@ -5,8 +5,8 @@
 
 #define DASH_CFG_PATH "/data/etc/ha_dashboard.json"
 
-#define DASH_GRID_COLS 6
-#define DASH_GRID_ROWS 4
+#define DASH_GRID_COLS 12
+#define DASH_GRID_ROWS 8
 
 #define DASH_MAX_PAGES    5
 #define DASH_MAX_SUBPAGES 8
@@ -16,10 +16,8 @@ typedef struct dash_node {
     char title[48];
     char icon[48];      /* e.g. "mdi:ceiling-light" */
     char entity_id[80];
-    int column;         /* -1 = auto-flow */
-    int row;            /* -1 = auto-flow */
-    int width;
-    int height;
+    int column_span;
+    int row_span;
     bool dimmable;
     char title_color[16];   /* e.g. "#9CA3AF", empty = default */
     char value_color[16];   /* e.g. "#10B981", empty = default */

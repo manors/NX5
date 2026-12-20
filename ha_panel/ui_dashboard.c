@@ -105,32 +105,25 @@ static void add_card_btn_cb(lv_event_t *e) {
 
 static void grid_place_item(bool occ[MAX_GRID_DIM][MAX_GRID_DIM], int cols, int rows,
                             const dash_node_t *n, int *out_c, int *out_r, int *out_w, int *out_h) {
-    int w = n->width > 0 ? n->width : 1;
-    int h = n->height > 0 ? n->height : 1;
+    int w = n->column_span > 0 ? n->column_span : 1;
+    int h = n->row_span > 0 ? n->row_span : 1;
     if (w > cols) w = cols;
     if (h > rows) h = rows;
 
     int placed_c = 0, placed_r = 0;
-    if (n->column >= 0 && n->row >= 0) {
-        placed_c = (n->column < cols) ? n->column : (cols - 1);
-        placed_r = (n->row < rows) ? n->row : (rows - 1);
-        if (placed_c + w > cols) w = cols - placed_c;
-        if (placed_r + h > rows) h = rows - placed_r;
-    } else {
-        bool found = false;
-        for (int r = 0; r <= rows - h && !found; r++) {
-            for (int c = 0; c <= cols - w && !found; c++) {
-                bool free_blk = true;
-                for (int rr = r; rr < r + h && free_blk; rr++) {
-                    for (int cc = c; cc < c + w; cc++) {
-                        if (occ[rr][cc]) { free_blk = false; break; }
-                    }
+    bool found = false;
+    for (int r = 0; r <= rows - h && !found; r++) {
+        for (int c = 0; c <= cols - w && !found; c++) {
+            bool free_blk = true;
+            for (int rr = r; rr < r + h && free_blk; rr++) {
+                for (int cc = c; cc < c + w; cc++) {
+                    if (occ[rr][cc]) { free_blk = false; break; }
                 }
-                if (free_blk) {
-                    placed_c = c;
-                    placed_r = r;
-                    found = true;
-                }
+            }
+            if (free_blk) {
+                placed_c = c;
+                placed_r = r;
+                found = true;
             }
         }
     }

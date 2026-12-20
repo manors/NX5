@@ -31,13 +31,13 @@ static lv_obj_t *g_ed_cb_schart = NULL;
 static lv_obj_t *g_ed_lbl_cs = NULL;
 static lv_obj_t *g_ed_dd_cstyle = NULL;
 
-static lv_obj_t *g_ed_lbl_pos[4];
+static lv_obj_t *g_ed_lbl_pos[2];
 static lv_obj_t *g_ed_kb = NULL;
 static dash_node_t *g_ed_parent_panel = NULL;
 static dash_subpage_t *g_ed_parent_sp = NULL;
 static dash_node_t *g_ed_node = NULL;
 static int g_ed_item_idx = -1;
-static int g_ed_vals[4] = {-1, -1, 1, 1};
+static int g_ed_vals[2] = {1, 1};
 
 static const char *g_type_opts = "light\nswitch\nbutton\nsensor";
 
@@ -96,11 +96,11 @@ static void ed_ta_focus_cb(lv_event_t *e) {
 }
 
 static void update_pos_label(int idx) {
-    if (idx < 2 && g_ed_vals[idx] < 0) {
-        lv_label_set_text(g_ed_lbl_pos[idx], "Auto");
-    } else {
-        lv_label_set_text_fmt(g_ed_lbl_pos[idx], "%d", g_ed_vals[idx]);
-    }
+    int gc = g_ed_parent_panel ? g_ed_parent_panel->grid_columns : g_dash.grid_columns;
+    int gr = g_ed_parent_panel ? g_ed_parent_panel->grid_rows : g_dash.grid_rows;
+    if (gc <= 0) gc = 2;
+    if (gr <= 0) gr = 8;
+    lv_label_set_text_fmt(g_ed_lbl_pos[idx], "%d / %d", g_ed_vals[idx], idx == 0 ? gc : gr);
 }
 
 static void ed_step_cb(lv_event_t *e) {
@@ -111,11 +111,10 @@ static void ed_step_cb(lv_event_t *e) {
     int gr = g_ed_parent_panel ? g_ed_parent_panel->grid_rows : g_dash.grid_rows;
     if (gc <= 0) gc = 2;
     if (gr <= 0) gr = 8;
-    int maxv[4] = {gc - 1, gr - 1, gc, gr};
-    int minv[4] = {-1, -1, 1, 1};
+    int maxv = (idx == 0) ? gc : gr;
     g_ed_vals[idx] += delta;
-    if (g_ed_vals[idx] < minv[idx]) g_ed_vals[idx] = minv[idx];
-    if (g_ed_vals[idx] > maxv[idx]) g_ed_vals[idx] = maxv[idx];
+    if (g_ed_vals[idx] < 1) g_ed_vals[idx] = 1;
+    if (g_ed_vals[idx] > maxv) g_ed_vals[idx] = maxv;
     update_pos_label(idx);
 }
 
@@ -134,10 +133,8 @@ static void ed_save_cb(lv_event_t *e) {
         snprintf(c->icon, sizeof(c->icon), "%s", lv_textarea_get_text(g_ed_ta_icon));
         snprintf(c->title, sizeof(c->title), "%s", lv_textarea_get_text(g_ed_ta_title));
         snprintf(c->entity_id, sizeof(c->entity_id), "%s", lv_textarea_get_text(g_ed_ta_eid));
-        c->column = g_ed_vals[0];
-        c->row    = g_ed_vals[1];
-        c->width  = g_ed_vals[2];
-        c->height = g_ed_vals[3];
+        c->column_span = g_ed_vals[0];
+        c->row_span    = g_ed_vals[1];
         c->dimmable = (g_ed_cb_dim && lv_obj_has_state(g_ed_cb_dim, LV_STATE_CHECKED));
         snprintf(c->title_color, sizeof(c->title_color), "%s", lv_textarea_get_text(g_ed_ta_c[0]));
         snprintf(c->value_color, sizeof(c->value_color), "%s", lv_textarea_get_text(g_ed_ta_c[1]));
@@ -270,9 +267,9 @@ static void build_card_editor_modal(void) {
     lv_obj_set_pos(g_ed_dd_cstyle, 590, 210);
     lv_obj_set_size(g_ed_dd_cstyle, 140, 40);
 
-    const char *pnames[4] = {"Column", "Row", "Width", "Height"};
-    for (int i = 0; i < 4; i++) {
-        int bx = i * 222;
+    const char *pnames[2] = {"Column Span", "Row Span"};
+    for (int i = 0; i < 2; i++) {
+        int bx = i * 280;
         lv_obj_t *pl = lv_label_create(box);
         lv_obj_set_pos(pl, bx, 278);
         lv_label_set_text(pl, pnames[i]);
@@ -287,10 +284,10 @@ static void build_card_editor_modal(void) {
 
         g_ed_lbl_pos[i] = lv_label_create(box);
         lv_obj_set_pos(g_ed_lbl_pos[i], bx + 60, 316);
-        lv_label_set_text(g_ed_lbl_pos[i], "Auto");
+        lv_label_set_text(g_ed_lbl_pos[i], "1 / 2");
 
         lv_obj_t *bp = lv_button_create(box);
-        lv_obj_set_pos(bp, bx + 114, 306);
+        lv_obj_set_pos(bp, bx + 130, 306);
         lv_obj_set_size(bp, 48, 40);
         lv_obj_add_event_cb(bp, ed_step_cb, LV_EVENT_CLICKED, (void *)(intptr_t)((i << 8) | 1));
         lv_obj_t *lp = lv_label_create(bp);
@@ -354,10 +351,8 @@ void ui_editor_open_card(dash_node_t *parent_panel, dash_subpage_t *parent_sp,
         if (node->show_chart) lv_obj_add_state(g_ed_cb_schart, LV_STATE_CHECKED);
         else lv_obj_remove_state(g_ed_cb_schart, LV_STATE_CHECKED);
         lv_dropdown_set_selected(g_ed_dd_cstyle, (strcmp(node->chart_style, "fill") == 0) ? 1 : 0);
-        g_ed_vals[0] = node->column;
-        g_ed_vals[1] = node->row;
-        g_ed_vals[2] = node->width;
-        g_ed_vals[3] = node->height;
+        g_ed_vals[0] = node->column_span;
+        g_ed_vals[1] = node->row_span;
     } else {
         lv_dropdown_set_selected(g_ed_dd_type, 0);
         lv_textarea_set_text(g_ed_ta_icon, "mdi:ceiling-light");
@@ -370,9 +365,9 @@ void ui_editor_open_card(dash_node_t *parent_panel, dash_subpage_t *parent_sp,
         lv_dropdown_set_selected(g_ed_dd_slayout, 0);
         lv_obj_add_state(g_ed_cb_schart, LV_STATE_CHECKED);
         lv_dropdown_set_selected(g_ed_dd_cstyle, 0);
-        g_ed_vals[0] = -1; g_ed_vals[1] = -1; g_ed_vals[2] = 1; g_ed_vals[3] = 1;
+        g_ed_vals[0] = 1; g_ed_vals[1] = 1;
     }
-    for (int i = 0; i < 4; i++) update_pos_label(i);
+    for (int i = 0; i < 2; i++) update_pos_label(i);
     sync_card_editor_visibility();
     lv_obj_remove_flag(g_ed_modal, LV_OBJ_FLAG_HIDDEN);
 }
@@ -382,13 +377,13 @@ static lv_obj_t *g_pe_modal = NULL;
 static lv_obj_t *g_pe_ta_title = NULL;
 static lv_obj_t *g_pe_cb_bg = NULL;
 static lv_obj_t *g_pe_cb_border = NULL;
-static lv_obj_t *g_pe_lbl_vals[6];
+static lv_obj_t *g_pe_lbl_vals[4];
 static lv_obj_t *g_pe_kb = NULL;
 static dash_node_t *g_pe_parent_panel = NULL;
 static dash_subpage_t *g_pe_parent_sp = NULL;
 static dash_node_t *g_pe_node = NULL;
 static int g_pe_item_idx = -1;
-static int g_pe_vals[6] = {-1, -1, 3, 4, 2, 8};
+static int g_pe_vals[4] = {6, 8, 2, 8};
 
 static void pe_kb_cb(lv_event_t *e) {
     lv_event_code_t code = lv_event_get_code(e);
@@ -405,8 +400,12 @@ static void pe_ta_focus_cb(lv_event_t *e) {
 }
 
 static void pe_update_lbl(int idx) {
-    if (idx < 2 && g_pe_vals[idx] < 0) {
-        lv_label_set_text(g_pe_lbl_vals[idx], "Auto");
+    if (idx < 2) {
+        int pgc = g_pe_parent_panel ? g_pe_parent_panel->grid_columns : g_dash.grid_columns;
+        int pgr = g_pe_parent_panel ? g_pe_parent_panel->grid_rows : g_dash.grid_rows;
+        if (pgc <= 0) pgc = DASH_GRID_COLS;
+        if (pgr <= 0) pgr = DASH_GRID_ROWS;
+        lv_label_set_text_fmt(g_pe_lbl_vals[idx], "%d / %d", g_pe_vals[idx], idx == 0 ? pgc : pgr);
     } else {
         lv_label_set_text_fmt(g_pe_lbl_vals[idx], "%d", g_pe_vals[idx]);
     }
@@ -418,12 +417,11 @@ static void pe_step_cb(lv_event_t *e) {
     int delta = (packed & 0xFF) ? 1 : -1;
     int pgc = g_pe_parent_panel ? g_pe_parent_panel->grid_columns : g_dash.grid_columns;
     int pgr = g_pe_parent_panel ? g_pe_parent_panel->grid_rows : g_dash.grid_rows;
-    if (pgc <= 0) pgc = 6;
-    if (pgr <= 0) pgr = 4;
-    int minv[6] = {-1, -1, 1, 1, 1, 1};
-    int maxv[6] = {pgc - 1, pgr - 1, pgc, pgr, MAX_GRID_DIM, MAX_GRID_DIM};
+    if (pgc <= 0) pgc = DASH_GRID_COLS;
+    if (pgr <= 0) pgr = DASH_GRID_ROWS;
+    int maxv[4] = {pgc, pgr, MAX_GRID_DIM, MAX_GRID_DIM};
     g_pe_vals[idx] += delta;
-    if (g_pe_vals[idx] < minv[idx]) g_pe_vals[idx] = minv[idx];
+    if (g_pe_vals[idx] < 1) g_pe_vals[idx] = 1;
     if (g_pe_vals[idx] > maxv[idx]) g_pe_vals[idx] = maxv[idx];
     pe_update_lbl(idx);
 }
@@ -442,12 +440,10 @@ static void pe_save_cb(lv_event_t *e) {
         snprintf(pn->title, sizeof(pn->title), "%s", lv_textarea_get_text(g_pe_ta_title));
         pn->show_background = lv_obj_has_state(g_pe_cb_bg, LV_STATE_CHECKED);
         pn->show_border = lv_obj_has_state(g_pe_cb_border, LV_STATE_CHECKED);
-        pn->column = g_pe_vals[0];
-        pn->row = g_pe_vals[1];
-        pn->width = g_pe_vals[2];
-        pn->height = g_pe_vals[3];
-        pn->grid_columns = g_pe_vals[4];
-        pn->grid_rows = g_pe_vals[5];
+        pn->column_span = g_pe_vals[0];
+        pn->row_span = g_pe_vals[1];
+        pn->grid_columns = g_pe_vals[2];
+        pn->grid_rows = g_pe_vals[3];
         dash_cfg_save();
     }
     lv_obj_add_flag(g_pe_kb, LV_OBJ_FLAG_HIDDEN);
@@ -513,11 +509,11 @@ static void build_panel_editor_modal(void) {
     lv_checkbox_set_text(g_pe_cb_border, "Border");
     lv_obj_set_pos(g_pe_cb_border, 640, 50);
 
-    const char *pnames[6] = {"Column", "Row", "Width", "Height", "Grid Cols", "Grid Rows"};
-    for (int i = 0; i < 6; i++) {
-        int col_i = i % 3;
-        int row_i = i / 3;
-        int bx = col_i * 270;
+    const char *pnames[4] = {"Column Span", "Row Span", "Grid Cols", "Grid Rows"};
+    for (int i = 0; i < 4; i++) {
+        int col_i = i % 2;
+        int row_i = i / 2;
+        int bx = col_i * 360;
         int by = 110 + row_i * 90;
         lv_obj_t *pl = lv_label_create(box);
         lv_obj_set_pos(pl, bx, by);
@@ -533,10 +529,10 @@ static void build_panel_editor_modal(void) {
 
         g_pe_lbl_vals[i] = lv_label_create(box);
         lv_obj_set_pos(g_pe_lbl_vals[i], bx + 60, by + 38);
-        lv_label_set_text(g_pe_lbl_vals[i], "Auto");
+        lv_label_set_text(g_pe_lbl_vals[i], "1");
 
         lv_obj_t *bp = lv_button_create(box);
-        lv_obj_set_pos(bp, bx + 114, by + 28);
+        lv_obj_set_pos(bp, bx + 130, by + 28);
         lv_obj_set_size(bp, 48, 40);
         lv_obj_add_event_cb(bp, pe_step_cb, LV_EVENT_CLICKED, (void *)(intptr_t)((i << 8) | 1));
         lv_obj_t *lp = lv_label_create(bp);
@@ -592,21 +588,18 @@ void ui_editor_open_panel(dash_node_t *parent_panel, dash_subpage_t *parent_sp,
         else lv_obj_remove_state(g_pe_cb_bg, LV_STATE_CHECKED);
         if (node->show_border) lv_obj_add_state(g_pe_cb_border, LV_STATE_CHECKED);
         else lv_obj_remove_state(g_pe_cb_border, LV_STATE_CHECKED);
-        g_pe_vals[0] = node->column;
-        g_pe_vals[1] = node->row;
-        g_pe_vals[2] = node->width;
-        g_pe_vals[3] = node->height;
-        g_pe_vals[4] = node->grid_columns;
-        g_pe_vals[5] = node->grid_rows;
+        g_pe_vals[0] = node->column_span;
+        g_pe_vals[1] = node->row_span;
+        g_pe_vals[2] = node->grid_columns;
+        g_pe_vals[3] = node->grid_rows;
     } else {
         lv_textarea_set_text(g_pe_ta_title, "New Panel");
         lv_obj_add_state(g_pe_cb_bg, LV_STATE_CHECKED);
         lv_obj_add_state(g_pe_cb_border, LV_STATE_CHECKED);
-        g_pe_vals[0] = -1; g_pe_vals[1] = -1;
-        g_pe_vals[2] = parent_panel ? 1 : 3;
-        g_pe_vals[3] = parent_panel ? 1 : 4;
-        g_pe_vals[4] = 2; g_pe_vals[5] = 4;
+        g_pe_vals[0] = parent_panel ? 1 : 6;
+        g_pe_vals[1] = parent_panel ? 1 : 8;
+        g_pe_vals[2] = 2; g_pe_vals[3] = 4;
     }
-    for (int i = 0; i < 6; i++) pe_update_lbl(i);
+    for (int i = 0; i < 4; i++) pe_update_lbl(i);
     lv_obj_remove_flag(g_pe_modal, LV_OBJ_FLAG_HIDDEN);
 }

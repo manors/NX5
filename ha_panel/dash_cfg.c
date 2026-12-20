@@ -10,10 +10,8 @@ dash_node_t *dash_node_create(const char *type) {
     dash_node_t *n = calloc(1, sizeof(dash_node_t));
     if (!n) return NULL;
     snprintf(n->type, sizeof(n->type), "%s", type ? type : "switch");
-    n->column = -1;
-    n->row = -1;
-    n->width = 1;
-    n->height = 1;
+    n->column_span = 1;
+    n->row_span = 1;
     if (strcmp(n->type, "panel") == 0) {
         n->grid_columns = 2;
         n->grid_rows = 8;
@@ -97,8 +95,8 @@ static dash_node_t *make_card(const char *type, const char *title, const char *i
     snprintf(c->title, sizeof(c->title), "%s", title);
     snprintf(c->icon, sizeof(c->icon), "%s", icon);
     snprintf(c->entity_id, sizeof(c->entity_id), "%s", eid);
-    c->width = w;
-    c->height = h;
+    c->column_span = w;
+    c->row_span = h;
     return c;
 }
 
@@ -116,14 +114,14 @@ static void set_defaults(void) {
 
     dash_node_t *left = dash_node_create("panel");
     snprintf(left->title, sizeof(left->title), "Lights & Switches");
-    left->width = 3; left->height = 4; left->grid_columns = 2; left->grid_rows = 8;
+    left->column_span = 6; left->row_span = 8; left->grid_columns = 2; left->grid_rows = 8;
     dash_node_add_child(left, make_card("light", "Living Light", "mdi:ceiling-light", "light.living_room", 1, 1));
     dash_node_add_child(left, make_card("switch", "Ceiling Fan", "mdi:fan", "switch.fan", 1, 1));
     dash_subpage_add_item(&p0->subpages[0], left);
 
     dash_node_t *right = dash_node_create("panel");
     snprintf(right->title, sizeof(right->title), "Sensors");
-    right->width = 3; right->height = 4; right->grid_columns = 2; right->grid_rows = 8;
+    right->column_span = 6; right->row_span = 8; right->grid_columns = 2; right->grid_rows = 8;
     dash_node_add_child(right, make_card("sensor", "Temperature", "mdi:thermometer", "sensor.temperature", 2, 2));
     dash_node_add_child(right, make_card("button", "Leave Home", "mdi:bell", "button.leave_home", 2, 1));
     dash_subpage_add_item(&p0->subpages[0], right);
@@ -221,10 +219,8 @@ static const char *parse_node(const char *p, dash_node_t **out_node, const char 
         else if (strcmp(key, "title") == 0)     p = parse_str(p, n->title, sizeof(n->title));
         else if (strcmp(key, "icon") == 0)      p = parse_str(p, n->icon, sizeof(n->icon));
         else if (strcmp(key, "entity_id") == 0) p = parse_str(p, n->entity_id, sizeof(n->entity_id));
-        else if (strcmp(key, "column") == 0)    p = parse_int(p, &n->column);
-        else if (strcmp(key, "row") == 0)       p = parse_int(p, &n->row);
-        else if (strcmp(key, "width") == 0)     p = parse_int(p, &n->width);
-        else if (strcmp(key, "height") == 0)    p = parse_int(p, &n->height);
+        else if (strcmp(key, "column_span") == 0) p = parse_int(p, &n->column_span);
+        else if (strcmp(key, "row_span") == 0)    p = parse_int(p, &n->row_span);
         else if (strcmp(key, "dimmable") == 0)  p = parse_bool(p, &n->dimmable);
         else if (strcmp(key, "title_color") == 0) p = parse_str(p, n->title_color, sizeof(n->title_color));
         else if (strcmp(key, "value_color") == 0) p = parse_str(p, n->value_color, sizeof(n->value_color));
@@ -437,10 +433,8 @@ static void write_node(FILE *fp, const dash_node_t *n, int depth, bool comma) {
         write_indent(fp, depth + 1);
         fprintf(fp, "\"type\": \"panel\", \"title\": ");
         write_escaped(fp, n->title);
-        fprintf(fp, ", \"width\": %d, \"height\": %d, \"grid_columns\": %d, \"grid_rows\": %d",
-                n->width, n->height, n->grid_columns, n->grid_rows);
-        if (n->column >= 0) fprintf(fp, ", \"column\": %d", n->column);
-        if (n->row >= 0)    fprintf(fp, ", \"row\": %d", n->row);
+        fprintf(fp, ", \"column_span\": %d, \"row_span\": %d, \"grid_columns\": %d, \"grid_rows\": %d",
+                n->column_span, n->row_span, n->grid_columns, n->grid_rows);
         if (!n->show_background) fprintf(fp, ", \"show_background\": false");
         if (!n->show_border)     fprintf(fp, ", \"show_border\": false");
         fprintf(fp, ",\n");
@@ -462,10 +456,8 @@ static void write_node(FILE *fp, const dash_node_t *n, int depth, bool comma) {
         write_escaped(fp, n->icon);
         fprintf(fp, ", \"entity_id\": ");
         write_escaped(fp, n->entity_id);
-        if (n->column >= 0) fprintf(fp, ", \"column\": %d", n->column);
-        if (n->row >= 0)    fprintf(fp, ", \"row\": %d", n->row);
-        if (n->width != 1)  fprintf(fp, ", \"width\": %d", n->width);
-        if (n->height != 1) fprintf(fp, ", \"height\": %d", n->height);
+        if (n->column_span != 1) fprintf(fp, ", \"column_span\": %d", n->column_span);
+        if (n->row_span != 1)    fprintf(fp, ", \"row_span\": %d", n->row_span);
         if (n->dimmable)       fprintf(fp, ", \"dimmable\": true");
         if (n->title_color[0]) { fprintf(fp, ", \"title_color\": "); write_escaped(fp, n->title_color); }
         if (n->value_color[0]) { fprintf(fp, ", \"value_color\": "); write_escaped(fp, n->value_color); }
