@@ -21,6 +21,9 @@ dash_node_t *dash_node_create(const char *type) {
         n->show_border = true;
     } else {
         snprintf(n->icon, sizeof(n->icon), "mdi:power");
+        snprintf(n->sensor_layout, sizeof(n->sensor_layout), "multi");
+        n->show_chart = true;
+        snprintf(n->chart_style, sizeof(n->chart_style), "line");
     }
     return n;
 }
@@ -223,6 +226,12 @@ static const char *parse_node(const char *p, dash_node_t **out_node, const char 
         else if (strcmp(key, "width") == 0)     p = parse_int(p, &n->width);
         else if (strcmp(key, "height") == 0)    p = parse_int(p, &n->height);
         else if (strcmp(key, "dimmable") == 0)  p = parse_bool(p, &n->dimmable);
+        else if (strcmp(key, "title_color") == 0) p = parse_str(p, n->title_color, sizeof(n->title_color));
+        else if (strcmp(key, "value_color") == 0) p = parse_str(p, n->value_color, sizeof(n->value_color));
+        else if (strcmp(key, "chart_color") == 0) p = parse_str(p, n->chart_color, sizeof(n->chart_color));
+        else if (strcmp(key, "sensor_layout") == 0) p = parse_str(p, n->sensor_layout, sizeof(n->sensor_layout));
+        else if (strcmp(key, "show_chart") == 0)    p = parse_bool(p, &n->show_chart);
+        else if (strcmp(key, "chart_style") == 0)   p = parse_str(p, n->chart_style, sizeof(n->chart_style));
         else if (strcmp(key, "grid_columns") == 0)    p = parse_int(p, &n->grid_columns);
         else if (strcmp(key, "grid_rows") == 0)       p = parse_int(p, &n->grid_rows);
         else if (strcmp(key, "show_background") == 0) p = parse_bool(p, &n->show_background);
@@ -457,7 +466,13 @@ static void write_node(FILE *fp, const dash_node_t *n, int depth, bool comma) {
         if (n->row >= 0)    fprintf(fp, ", \"row\": %d", n->row);
         if (n->width != 1)  fprintf(fp, ", \"width\": %d", n->width);
         if (n->height != 1) fprintf(fp, ", \"height\": %d", n->height);
-        if (n->dimmable)    fprintf(fp, ", \"dimmable\": true");
+        if (n->dimmable)       fprintf(fp, ", \"dimmable\": true");
+        if (n->title_color[0]) { fprintf(fp, ", \"title_color\": "); write_escaped(fp, n->title_color); }
+        if (n->value_color[0]) { fprintf(fp, ", \"value_color\": "); write_escaped(fp, n->value_color); }
+        if (n->chart_color[0]) { fprintf(fp, ", \"chart_color\": "); write_escaped(fp, n->chart_color); }
+        if (strcmp(n->sensor_layout, "single") == 0) fprintf(fp, ", \"sensor_layout\": \"single\"");
+        if (!n->show_chart)                          fprintf(fp, ", \"show_chart\": false");
+        if (strcmp(n->chart_style, "fill") == 0)     fprintf(fp, ", \"chart_style\": \"fill\"");
         fprintf(fp, "}%s\n", comma ? "," : "");
     }
 }

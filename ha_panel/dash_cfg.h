@@ -21,6 +21,12 @@ typedef struct dash_node {
     int width;
     int height;
     bool dimmable;
+    char title_color[16];   /* e.g. "#9CA3AF", empty = default */
+    char value_color[16];   /* e.g. "#10B981", empty = default */
+    char chart_color[16];   /* e.g. "#10B981", empty = default */
+    char sensor_layout[16]; /* "multi" (default) or "single" */
+    bool show_chart;        /* true (default) or false */
+    char chart_style[16];   /* "line" (default) or "fill" */
 
     /* Panel-only properties */
     int grid_columns;

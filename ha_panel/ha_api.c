@@ -1,6 +1,8 @@
 #include "ha_api.h"
 #include "app_cfg.h"
+#include "dash_cfg.h"
 #include <ctype.h>
+#include <math.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -8,10 +10,21 @@
 #include <unistd.h>
 
 #define MAX_CACHED_ENTITIES 4096
+#define MAX_HIST_ENTITIES   64
+
+typedef struct {
+    char entity_id[80];
+    float pts[HA_HIST_PTS];
+    int count;
+} ha_hist_t;
 
 static ha_entity_t g_cache[MAX_CACHED_ENTITIES];
 static int g_cache_count = 0;
 static pthread_mutex_t g_cache_mtx = PTHREAD_MUTEX_INITIALIZER;
+
+static ha_hist_t g_hist[MAX_HIST_ENTITIES];
+static int g_hist_count = 0;
+static pthread_mutex_t g_hist_mtx = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t g_wake_mtx = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t g_wake_cond = PTHREAD_COND_INITIALIZER;
 static bool g_refresh_now = false;
@@ -200,6 +213,166 @@ static void poll_once(void) {
     free(buf);
 }
 
+static void collect_sensors_from_nodes(dash_node_t **items, int cnt,
+                                       char eids[][80], int *out_cnt, int max_cnt) {
+    for (int i = 0; i < cnt && *out_cnt < max_cnt; i++) {
+        dash_node_t *n = items[i];
+        if (strcmp(n->type, "panel") == 0) {
+            collect_sensors_from_nodes(n->items, n->item_count, eids, out_cnt, max_cnt);
+        } else if (strcmp(n->type, "sensor") == 0 && n->entity_id[0]) {
+            bool dup = false;
+            for (int j = 0; j < *out_cnt; j++) {
+                if (strcmp(eids[j], n->entity_id) == 0) { dup = true; break; }
+            }
+            if (!dup) {
+                snprintf(eids[*out_cnt], 80, "%s", n->entity_id);
+                (*out_cnt)++;
+            }
+        }
+    }
+}
+
+static void parse_history_batch(const char *json) {
+    const char *p = skip_ws(json);
+    if (*p != '[') return;
+    p++;
+    float *raw = malloc(sizeof(float) * 2048);
+    if (!raw) return;
+
+    while (*p) {
+        p = skip_ws(p);
+        if (*p == ']') break;
+        if (*p == ',') { p++; continue; }
+        if (*p != '[') { p++; continue; }
+        p++; /* inside one entity's history array */
+
+        char eid[80] = "";
+        int raw_cnt = 0;
+        int depth = 1;
+        while (*p && depth > 0) {
+            if (*p == '"') {
+                char key[64];
+                const char *after = parse_json_str(p, key, sizeof(key));
+                if (!after) break;
+                p = skip_ws(after);
+                if (*p == ':') {
+                    p = skip_ws(p + 1);
+                    if (depth == 2 && !eid[0] && strcmp(key, "entity_id") == 0 && *p == '"') {
+                        p = parse_json_str(p, eid, sizeof(eid));
+                        continue;
+                    } else if (depth == 2 && strcmp(key, "state") == 0 && *p == '"') {
+                        char sval[48];
+                        p = parse_json_str(p, sval, sizeof(sval));
+                        char *endp = NULL;
+                        float v = strtof(sval, &endp);
+                        if (endp != sval && isfinite(v) && raw_cnt < 2048) {
+                            raw[raw_cnt++] = v;
+                        }
+                        continue;
+                    }
+                }
+                continue;
+            } else if (*p == '[' || *p == '{') {
+                depth++;
+            } else if (*p == ']' || *p == '}') {
+                depth--;
+                if (depth == 0) { p++; break; }
+            }
+            p++;
+        }
+
+        if (eid[0] && raw_cnt > 0) {
+            ha_hist_t h;
+            memset(&h, 0, sizeof(h));
+            snprintf(h.entity_id, sizeof(h.entity_id), "%s", eid);
+            if (raw_cnt <= HA_HIST_PTS) {
+                h.count = raw_cnt;
+                for (int i = 0; i < raw_cnt; i++) h.pts[i] = raw[i];
+            } else {
+                h.count = HA_HIST_PTS;
+                for (int i = 0; i < HA_HIST_PTS; i++) {
+                    int idx = (i * (raw_cnt - 1)) / (HA_HIST_PTS - 1);
+                    h.pts[i] = raw[idx];
+                }
+            }
+            pthread_mutex_lock(&g_hist_mtx);
+            int slot = -1;
+            for (int i = 0; i < g_hist_count; i++) {
+                if (strcmp(g_hist[i].entity_id, h.entity_id) == 0) { slot = i; break; }
+            }
+            if (slot < 0 && g_hist_count < MAX_HIST_ENTITIES) slot = g_hist_count++;
+            if (slot >= 0) g_hist[slot] = h;
+            pthread_mutex_unlock(&g_hist_mtx);
+        }
+    }
+    free(raw);
+}
+
+static void poll_history_once(void) {
+    if (!g_cfg.ha_url[0] || !g_cfg.ha_token[0]) return;
+    char eids[MAX_HIST_ENTITIES][80];
+    int total = 0;
+    for (int i = 0; i < g_dash.page_count; i++) {
+        for (int j = 0; j < g_dash.pages[i].subpage_count; j++) {
+            collect_sensors_from_nodes(g_dash.pages[i].subpages[j].items,
+                                       g_dash.pages[i].subpages[j].item_count,
+                                       eids, &total, MAX_HIST_ENTITIES);
+        }
+    }
+    if (total == 0) return;
+
+    char resolve_opt[160];
+    build_resolve_opt(g_cfg.ha_url, g_cfg.ha_lan_ip, resolve_opt, sizeof(resolve_opt));
+    const char *tls_opt = g_cfg.ha_insecure ? "-k" : "--cacert /data/etc/ca-certificates.crt";
+
+    for (int start = 0; start < total; start += 6) {
+        char filter[600] = "";
+        size_t off = 0;
+        for (int k = start; k < total && k < start + 6; k++) {
+            off += (size_t)snprintf(filter + off, sizeof(filter) - off, "%s%s",
+                                    (k > start) ? "," : "", eids[k]);
+        }
+        char cmd[2048];
+        snprintf(cmd, sizeof(cmd),
+                 "/bin/curl -s -m 10 %s %s -H 'Authorization: Bearer %s' "
+                 "'%s/api/history/period?filter_entity_id=%s&minimal_response&no_attributes' 2>/dev/null",
+                 tls_opt, resolve_opt, g_cfg.ha_token, g_cfg.ha_url, filter);
+        FILE *fp = popen(cmd, "r");
+        if (!fp) continue;
+        size_t cap = 65536;
+        char *buf = malloc(cap);
+        if (!buf) { pclose(fp); continue; }
+        size_t len = 0;
+        while (!feof(fp)) {
+            if (len + 8192 >= cap) {
+                if (cap >= 2 * 1024 * 1024) break;
+                cap *= 2;
+                char *nb = realloc(buf, cap);
+                if (!nb) break;
+                buf = nb;
+            }
+            size_t n = fread(buf + len, 1, cap - len - 1, fp);
+            if (n == 0) break;
+            len += n;
+        }
+        buf[len] = '\0';
+        pclose(fp);
+        if (len > 2 && buf[0] == '[') parse_history_batch(buf);
+        free(buf);
+    }
+    fprintf(stderr, "History poll done: %d sensors, cached=%d\n", total, g_hist_count);
+}
+
+static void *hist_thread_fn(void *arg) {
+    (void)arg;
+    sleep(2);
+    for (;;) {
+        poll_history_once();
+        sleep(60);
+    }
+    return NULL;
+}
+
 static void *poll_thread_fn(void *arg) {
     (void)arg;
     for (;;) {
@@ -221,12 +394,30 @@ void ha_api_start(void) {
     static bool started = false;
     if (started) return;
     started = true;
-    pthread_t th;
+    pthread_t th, hth;
     pthread_attr_t attr;
     pthread_attr_init(&attr);
     pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
     pthread_create(&th, &attr, poll_thread_fn, NULL);
+    pthread_create(&hth, &attr, hist_thread_fn, NULL);
     pthread_attr_destroy(&attr);
+}
+
+bool ha_api_get_history(const char *entity_id, float *pts_out, int max_pts, int *cnt_out) {
+    if (!entity_id || !entity_id[0] || !pts_out || max_pts <= 0) return false;
+    if (pthread_mutex_trylock(&g_hist_mtx) != 0) return false;
+    bool found = false;
+    for (int i = 0; i < g_hist_count; i++) {
+        if (strcmp(g_hist[i].entity_id, entity_id) == 0) {
+            int n = g_hist[i].count < max_pts ? g_hist[i].count : max_pts;
+            for (int k = 0; k < n; k++) pts_out[k] = g_hist[i].pts[k];
+            if (cnt_out) *cnt_out = n;
+            found = (n > 0);
+            break;
+        }
+    }
+    pthread_mutex_unlock(&g_hist_mtx);
+    return found;
 }
 
 void ha_api_request_refresh(void) {
