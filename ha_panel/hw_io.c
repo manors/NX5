@@ -1,11 +1,15 @@
 #include "hw_io.h"
+#include <errno.h>
 #include <fcntl.h>
+#include <linux/input.h>
 #include <stdio.h>
 #include <sys/ioctl.h>
 #include <unistd.h>
 
 static int g_vo_fd = -1;
 static int g_ioctrl_fd = -1;
+static int g_touch_fd = -1;
+static touch_info_t g_touch = {0, 1023, 0, 599, 0, 0, 0, 0, false, 0};
 
 void hw_init(int brightness) {
     int vfd = open("/dev/vo", O_RDONLY | O_CLOEXEC);
@@ -34,6 +38,13 @@ void hw_init(int brightness) {
         perror("open /dev/gl_ioctrl");
     }
     (void)g_vo_fd;
+}
+
+void hw_set_brightness(int level) {
+    if (g_ioctrl_fd < 0) return;
+    if (level < 0) level = 0;
+    if (level > 10) level = 10;
+    ioctl(g_ioctrl_fd, 0x867, (unsigned long)level);
 }
 
 void hw_set_rgb(int r, int g, int b) {
@@ -70,4 +81,73 @@ bool hw_poll_keys(uint8_t *key_mask_out) {
         return true;
     }
     return false;
+}
+
+void hw_touch_init(void) {
+    g_touch_fd = open("/dev/input/event0", O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+    if (g_touch_fd < 0) {
+        perror("open /dev/input/event0");
+        return;
+    }
+    struct input_absinfo abs_x, abs_y;
+    if (ioctl(g_touch_fd, EVIOCGABS(ABS_X), &abs_x) == 0 && abs_x.maximum > abs_x.minimum) {
+        g_touch.min_x = abs_x.minimum;
+        g_touch.max_x = abs_x.maximum;
+    }
+    if (ioctl(g_touch_fd, EVIOCGABS(ABS_Y), &abs_y) == 0 && abs_y.maximum > abs_y.minimum) {
+        g_touch.min_y = abs_y.minimum;
+        g_touch.max_y = abs_y.maximum;
+    }
+    printf("Touch range: X=[%d..%d] Y=[%d..%d]\n",
+           g_touch.min_x, g_touch.max_x, g_touch.min_y, g_touch.max_y);
+    fflush(stdout);
+}
+
+static int map_coord(int val, int min_v, int max_v, int screen_max) {
+    if (max_v <= min_v) return val;
+    int mapped = ((val - min_v) * screen_max) / (max_v - min_v);
+    if (mapped < 0) mapped = 0;
+    if (mapped > screen_max) mapped = screen_max;
+    return mapped;
+}
+
+void hw_touch_read_cb(lv_indev_t *indev, lv_indev_data_t *data) {
+    (void)indev;
+    data->continue_reading = false;
+    if (g_touch_fd < 0) {
+        data->state = LV_INDEV_STATE_RELEASED;
+        return;
+    }
+
+    struct input_event ev;
+    bool got_syn = false;
+    while (read(g_touch_fd, &ev, sizeof(ev)) == (ssize_t)sizeof(ev)) {
+        g_touch.event_count++;
+        if (ev.type == EV_ABS) {
+            if (ev.code == ABS_X || ev.code == ABS_MT_POSITION_X) {
+                g_touch.last_raw_x = ev.value;
+                g_touch.last_x = map_coord(ev.value, g_touch.min_x, g_touch.max_x, 1023);
+            } else if (ev.code == ABS_Y || ev.code == ABS_MT_POSITION_Y) {
+                g_touch.last_raw_y = ev.value;
+                g_touch.last_y = map_coord(ev.value, g_touch.min_y, g_touch.max_y, 599);
+            } else if (ev.code == ABS_MT_TRACKING_ID) {
+                g_touch.pressed = (ev.value != -1);
+            }
+        } else if (ev.type == EV_KEY && (ev.code == BTN_TOUCH || ev.code == BTN_MOUSE)) {
+            g_touch.pressed = (ev.value != 0);
+        } else if (ev.type == EV_SYN && ev.code == SYN_REPORT) {
+            got_syn = true;
+            /* Stop at SYN_REPORT so fast taps (press + release in one tick) are never swallowed */
+            data->continue_reading = true;
+            break;
+        }
+    }
+    (void)got_syn;
+    data->point.x = (int32_t)g_touch.last_x;
+    data->point.y = (int32_t)g_touch.last_y;
+    data->state = g_touch.pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+}
+
+void hw_touch_get_info(touch_info_t *info) {
+    if (info) *info = g_touch;
 }

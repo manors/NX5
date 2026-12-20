@@ -431,6 +431,177 @@ static void build_ha_tab(lv_obj_t *tab) {
     lv_obj_add_event_cb(g_ha_kb, ha_kb_cb, LV_EVENT_ALL, NULL);
 }
 
+/* Screen & Touch test controls */
+static lv_obj_t *g_bright_lbl = NULL;
+static lv_obj_t *g_touch_info_lbl = NULL;
+static lv_obj_t *g_touch_pad = NULL;
+static lv_obj_t *g_touch_dot = NULL;
+static lv_obj_t *g_color_overlay = NULL;
+
+static void bright_slider_cb(lv_event_t *e) {
+    lv_obj_t *sl = lv_event_get_target(e);
+    int v = lv_slider_get_value(sl);
+    hw_set_brightness(v);
+    g_cfg.lcd_brightness = v;
+    if (g_bright_lbl) lv_label_set_text_fmt(g_bright_lbl, "Backlight: %d / 10", v);
+    app_cfg_save();
+}
+
+static void color_overlay_click_cb(lv_event_t *e) {
+    (void)e;
+    if (g_color_overlay) lv_obj_add_flag(g_color_overlay, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void color_test_btn_cb(lv_event_t *e) {
+    uint32_t col = (uint32_t)(uintptr_t)lv_event_get_user_data(e);
+    if (g_color_overlay) {
+        lv_obj_set_style_bg_color(g_color_overlay, lv_color_hex(col), 0);
+        lv_obj_remove_flag(g_color_overlay, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+static void touch_pad_event_cb(lv_event_t *e) {
+    lv_event_code_t code = lv_event_get_code(e);
+    if (code == LV_EVENT_PRESSING || code == LV_EVENT_PRESSED) {
+        lv_point_t p;
+        lv_indev_get_point(lv_indev_active(), &p);
+        lv_area_t a;
+        lv_obj_get_coords(g_touch_pad, &a);
+        int rx = p.x - a.x1 - 8;
+        int ry = p.y - a.y1 - 8;
+        if (g_touch_dot) {
+            lv_obj_set_pos(g_touch_dot, rx, ry);
+            lv_obj_remove_flag(g_touch_dot, LV_OBJ_FLAG_HIDDEN);
+        }
+        /* Spawn a persistent small dot to trace taps/drags */
+        lv_obj_t *mark = lv_obj_create(g_touch_pad);
+        lv_obj_set_size(mark, 8, 8);
+        lv_obj_set_pos(mark, p.x - a.x1 - 4, p.y - a.y1 - 4);
+        lv_obj_set_style_radius(mark, LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_bg_color(mark, lv_color_hex(0x34D399), 0);
+        lv_obj_set_style_border_width(mark, 0, 0);
+        lv_obj_remove_flag(mark, LV_OBJ_FLAG_CLICKABLE);
+    }
+}
+
+static void touch_clear_cb(lv_event_t *e) {
+    (void)e;
+    if (g_touch_pad) {
+        lv_obj_clean(g_touch_pad);
+        g_touch_dot = lv_obj_create(g_touch_pad);
+        lv_obj_set_size(g_touch_dot, 16, 16);
+        lv_obj_set_style_radius(g_touch_dot, LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_bg_color(g_touch_dot, lv_color_hex(0xEF4444), 0);
+        lv_obj_set_style_border_width(g_touch_dot, 0, 0);
+        lv_obj_add_flag(g_touch_dot, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_remove_flag(g_touch_dot, LV_OBJ_FLAG_CLICKABLE);
+    }
+}
+
+static void touch_info_timer_cb(lv_timer_t *t) {
+    (void)t;
+    if (!g_touch_info_lbl) return;
+    touch_info_t ti;
+    hw_touch_get_info(&ti);
+    lv_label_set_text_fmt(g_touch_info_lbl,
+                          "Range X:[%d..%d] Y:[%d..%d]\n"
+                          "Pos: (%d, %d) Raw: (%d, %d)\n"
+                          "State: %s  Events: %u",
+                          ti.min_x, ti.max_x, ti.min_y, ti.max_y,
+                          ti.last_x, ti.last_y, ti.last_raw_x, ti.last_raw_y,
+                          ti.pressed ? "PRESSED" : "RELEASED",
+                          (unsigned)ti.event_count);
+}
+
+static void build_screen_touch_tab(lv_obj_t *tab) {
+    lv_obj_set_style_pad_all(tab, 12, 0);
+
+    /* Left: Screen brightness & dead-pixel color test */
+    lv_obj_t *c1 = lv_obj_create(tab);
+    lv_obj_set_pos(c1, 0, 0);
+    lv_obj_set_size(c1, 360, 424);
+    lv_obj_set_style_bg_color(c1, lv_color_hex(0x1E2430), 0);
+    lv_obj_set_style_radius(c1, 12, 0);
+    lv_obj_remove_flag(c1, LV_OBJ_FLAG_SCROLLABLE);
+
+    lv_obj_t *t1 = lv_label_create(c1);
+    lv_obj_set_style_text_font(t1, &lv_font_montserrat_20, 0);
+    lv_label_set_text(t1, "Screen Test (1024x600)");
+    lv_obj_set_pos(t1, 0, 0);
+
+    g_bright_lbl = lv_label_create(c1);
+    lv_obj_set_pos(g_bright_lbl, 0, 40);
+    lv_label_set_text_fmt(g_bright_lbl, "Backlight: %d / 10", g_cfg.lcd_brightness);
+
+    lv_obj_t *sl = lv_slider_create(c1);
+    lv_obj_set_pos(sl, 0, 72);
+    lv_obj_set_size(sl, 320, 18);
+    lv_slider_set_range(sl, 1, 10);
+    lv_slider_set_value(sl, g_cfg.lcd_brightness, LV_ANIM_OFF);
+    lv_obj_add_event_cb(sl, bright_slider_cb, LV_EVENT_VALUE_CHANGED, NULL);
+
+    lv_obj_t *cl = lv_label_create(c1);
+    lv_obj_set_pos(cl, 0, 114);
+    lv_label_set_text(cl, "Full-Screen Color Test (Tap to exit):");
+
+    const char *cnames[5] = {"Red", "Green", "Blue", "White", "Black"};
+    const uint32_t cvals[5] = {0xFF0000, 0x00FF00, 0x0000FF, 0xFFFFFF, 0x000000};
+    for (int i = 0; i < 5; i++) {
+        lv_obj_t *b = lv_button_create(c1);
+        lv_obj_set_pos(b, (i % 3) * 110, 144 + (i / 3) * 50);
+        lv_obj_set_size(b, 100, 40);
+        lv_obj_set_style_bg_color(b, lv_color_hex(cvals[i] == 0xFFFFFF ? 0x9CA3AF : cvals[i]), 0);
+        lv_obj_add_event_cb(b, color_test_btn_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)cvals[i]);
+        lv_obj_t *l = lv_label_create(b);
+        lv_label_set_text(l, cnames[i]);
+        lv_obj_center(l);
+    }
+
+    g_touch_info_lbl = lv_label_create(c1);
+    lv_obj_set_pos(g_touch_info_lbl, 0, 260);
+    lv_obj_set_size(g_touch_info_lbl, 330, 100);
+    lv_obj_set_style_text_color(g_touch_info_lbl, lv_color_hex(0x93C5FD), 0);
+    lv_label_set_text(g_touch_info_lbl, "Touch info...");
+
+    lv_obj_t *clr_btn = lv_button_create(c1);
+    lv_obj_set_pos(clr_btn, 0, 348);
+    lv_obj_set_size(clr_btn, 140, 40);
+    lv_obj_add_event_cb(clr_btn, touch_clear_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *clrl = lv_label_create(clr_btn);
+    lv_label_set_text(clrl, "Clear Pad");
+    lv_obj_center(clrl);
+
+    /* Right: Interactive Touch Test Pad */
+    g_touch_pad = lv_obj_create(tab);
+    lv_obj_set_pos(g_touch_pad, 372, 0);
+    lv_obj_set_size(g_touch_pad, 418, 424);
+    lv_obj_set_style_bg_color(g_touch_pad, lv_color_hex(0x141820), 0);
+    lv_obj_set_style_border_color(g_touch_pad, lv_color_hex(0x3B82F6), 0);
+    lv_obj_set_style_border_width(g_touch_pad, 2, 0);
+    lv_obj_set_style_radius(g_touch_pad, 12, 0);
+    lv_obj_set_style_pad_all(g_touch_pad, 0, 0);
+    lv_obj_remove_flag(g_touch_pad, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_event_cb(g_touch_pad, touch_pad_event_cb, LV_EVENT_ALL, NULL);
+
+    g_touch_dot = lv_obj_create(g_touch_pad);
+    lv_obj_set_size(g_touch_dot, 16, 16);
+    lv_obj_set_style_radius(g_touch_dot, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(g_touch_dot, lv_color_hex(0xEF4444), 0);
+    lv_obj_set_style_border_width(g_touch_dot, 0, 0);
+    lv_obj_add_flag(g_touch_dot, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_remove_flag(g_touch_dot, LV_OBJ_FLAG_CLICKABLE);
+
+    /* Fullscreen color test overlay */
+    g_color_overlay = lv_obj_create(lv_screen_active());
+    lv_obj_set_size(g_color_overlay, 1024, 600);
+    lv_obj_set_style_border_width(g_color_overlay, 0, 0);
+    lv_obj_set_style_radius(g_color_overlay, 0, 0);
+    lv_obj_add_flag(g_color_overlay, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_event_cb(g_color_overlay, color_overlay_click_cb, LV_EVENT_CLICKED, NULL);
+
+    lv_timer_create(touch_info_timer_cb, 100, NULL);
+}
+
 void ui_settings_create(lv_obj_t *parent, lv_obj_t *top_status_label) {
     lv_obj_set_style_pad_all(parent, 0, 0);
 
@@ -445,9 +616,11 @@ void ui_settings_create(lv_obj_t *parent, lv_obj_t *top_status_label) {
     lv_obj_t *t_led  = lv_tabview_add_tab(tv, "Ambient LED");
     lv_obj_t *t_keys = lv_tabview_add_tab(tv, "Physical Keys");
     lv_obj_t *t_ha   = lv_tabview_add_tab(tv, "Home Assistant");
+    lv_obj_t *t_scr  = lv_tabview_add_tab(tv, "Screen & Touch");
 
     ui_network_create(t_net, top_status_label);
     build_led_tab(t_led);
     build_keys_tab(t_keys);
     build_ha_tab(t_ha);
+    build_screen_touch_tab(t_scr);
 }

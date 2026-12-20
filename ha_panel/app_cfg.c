@@ -9,6 +9,7 @@ app_cfg_t g_cfg;
 static void set_defaults(void) {
     memset(&g_cfg, 0, sizeof(g_cfg));
     snprintf(g_cfg.ha_url, sizeof(g_cfg.ha_url), "http://192.168.0.100:8123");
+    g_cfg.lcd_brightness = 10;
     g_cfg.eth_dhcp = true;
     snprintf(g_cfg.eth_ip, sizeof(g_cfg.eth_ip), "192.168.0.10");
     snprintf(g_cfg.eth_mask, sizeof(g_cfg.eth_mask), "255.255.255.0");
@@ -66,6 +67,7 @@ void app_cfg_load(void) {
     read_str(buf, "ha_token", g_cfg.ha_token, sizeof(g_cfg.ha_token));
     read_str(buf, "ha_lan_ip", g_cfg.ha_lan_ip, sizeof(g_cfg.ha_lan_ip));
     g_cfg.ha_insecure = read_bool(buf, "ha_insecure", false);
+    g_cfg.lcd_brightness = read_int(buf, "lcd_brightness", 10);
     g_cfg.rgb_r = read_int(buf, "rgb_r", 0);
     g_cfg.rgb_g = read_int(buf, "rgb_g", 0);
     g_cfg.rgb_b = read_int(buf, "rgb_b", 0);
@@ -96,6 +98,7 @@ bool app_cfg_save(void) {
             "  \"ha_token\": \"%s\",\n"
             "  \"ha_lan_ip\": \"%s\",\n"
             "  \"ha_insecure\": %s,\n"
+            "  \"lcd_brightness\": %d,\n"
             "  \"rgb_r\": %d,\n"
             "  \"rgb_g\": %d,\n"
             "  \"rgb_b\": %d,\n"
@@ -110,6 +113,7 @@ bool app_cfg_save(void) {
             g_cfg.ha_token,
             g_cfg.ha_lan_ip,
             g_cfg.ha_insecure ? "true" : "false",
+            g_cfg.lcd_brightness,
             g_cfg.rgb_r,
             g_cfg.rgb_g,
             g_cfg.rgb_b,

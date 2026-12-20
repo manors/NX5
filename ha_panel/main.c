@@ -60,7 +60,8 @@ static void key_poll_timer_cb(lv_timer_t *t) {
 int main(void) {
     setenv("LD_LIBRARY_PATH", "/system/lib:/system/user/lib", 1);
     app_cfg_load();
-    hw_init(10);
+    hw_init(g_cfg.lcd_brightness);
+    hw_touch_init();
     if (!g_cfg.rgb_breathe) {
         hw_set_rgb(g_cfg.rgb_r, g_cfg.rgb_g, g_cfg.rgb_b);
     }
@@ -71,7 +72,9 @@ int main(void) {
 
     lv_display_t *disp = lv_linux_fbdev_create();
     lv_linux_fbdev_set_file(disp, "/dev/fb0");
-    lv_evdev_create(LV_INDEV_TYPE_POINTER, "/dev/input/event0");
+    lv_indev_t *indev = lv_indev_create();
+    lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
+    lv_indev_set_read_cb(indev, hw_touch_read_cb);
 
     lv_obj_t *scr = lv_screen_active();
     lv_obj_set_style_bg_color(scr, lv_color_hex(0x11151C), 0);
@@ -158,7 +161,7 @@ int main(void) {
 
     while (1) {
         uint32_t ms = lv_timer_handler();
-        if (ms > 30) ms = 30;
+        if (ms > 10) ms = 10;
         usleep(ms * 1000);
     }
     return 0;

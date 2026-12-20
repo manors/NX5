@@ -10,6 +10,7 @@ typedef struct {
     char ha_token[512];
     char ha_lan_ip[32];
     bool ha_insecure;
+    int lcd_brightness;
     int rgb_r;
     int rgb_g;
     int rgb_b;
