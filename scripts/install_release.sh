@@ -12,11 +12,11 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || pwd)"
 if [ -f "$SCRIPT_DIR/env.sh" ]; then
     . "$SCRIPT_DIR/env.sh"
-    ensure_host_deps curl ssh python3
+    ensure_host_deps curl ssh python3 tar
 else
     NX5_HOST="${NX5_HOST:-}"
     NX5_TELNET_PASS="${NX5_TELNET_PASS:-123456}"
-    for _cmd in curl ssh python3; do
+    for _cmd in curl ssh python3 tar; do
         command -v "$_cmd" >/dev/null 2>&1 || { echo "Error: '$_cmd' is required." >&2; exit 1; }
     done
 fi
@@ -48,18 +48,19 @@ trap cleanup EXIT
 
 if [ -n "$FROM_DIR" ]; then
     BIN_DIR="$FROM_DIR"
-    BASE_URL=""
 else
     WORK_DIR="$(mktemp -d)"
-    BIN_DIR="$WORK_DIR"
     if [ "$TAG" = "latest" ]; then
-        BASE_URL="https://github.com/$REPO/releases/latest/download"
-    else
-        BASE_URL="https://github.com/$REPO/releases/download/$TAG"
+        LATEST_URL="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest")"
+        TAG="${LATEST_URL##*/}"
     fi
-    echo "[1/4] Downloading ha_panel and vdec_helper ($TAG) from $REPO..."
-    curl -fSL -o "$BIN_DIR/ha_panel" "$BASE_URL/ha_panel"
-    curl -fSL -o "$BIN_DIR/vdec_helper" "$BASE_URL/vdec_helper"
+    VERSION="${TAG#v}"
+    TAR_NAME="nx5-ha-panel-${VERSION}.tar.gz"
+    TAR_URL="https://github.com/$REPO/releases/download/$TAG/$TAR_NAME"
+    echo "[1/4] Downloading $TAR_NAME ($TAG) from $REPO..."
+    curl -fSL -o "$WORK_DIR/$TAR_NAME" "$TAR_URL"
+    tar -xzf "$WORK_DIR/$TAR_NAME" -C "$WORK_DIR"
+    BIN_DIR="$WORK_DIR/nx5-ha-panel-${VERSION}"
 fi
 
 [ -f "$BIN_DIR/ha_panel" ] || { echo "Error: $BIN_DIR/ha_panel not found" >&2; exit 1; }
@@ -72,10 +73,6 @@ bootstrap_ssh_via_telnet() {
         dropbear_bin="$BIN_DIR/dropbearmulti"
     elif [ -f "$BIN_DIR/out/dropbearmulti" ]; then
         dropbear_bin="$BIN_DIR/out/dropbearmulti"
-    elif [ -n "$BASE_URL" ]; then
-        echo "Downloading dropbearmulti ($TAG) from $REPO..."
-        curl -fSL -o "$BIN_DIR/dropbearmulti" "$BASE_URL/dropbearmulti"
-        dropbear_bin="$BIN_DIR/dropbearmulti"
     else
         echo "Error: dropbearmulti not found in $BIN_DIR" >&2
         exit 1
