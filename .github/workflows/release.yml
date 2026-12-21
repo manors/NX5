@@ -29,16 +29,16 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .deps
-          key: nx5-deps-musl-lvgl-9.2.2
+          key: nx5-deps-musl-cross-lvgl-9.2.2
 
       - name: Download musl cross toolchain and LVGL 9.2.2
         if: steps.cache-deps.outputs.cache-hit != 'true'
         run: |
           mkdir -p .deps
-          if [ ! -x .deps/arm-linux-musleabi-cross/bin/arm-linux-musleabi-gcc ]; then
-            curl -fSL -o .deps/arm-linux-musleabi-cross.tgz "https://musl.cc/arm-linux-musleabi-cross.tgz"
-            tar -xf .deps/arm-linux-musleabi-cross.tgz -C .deps
-            rm -f .deps/arm-linux-musleabi-cross.tgz
+          if [ -z "$(find .deps -type f -name 'arm-*-linux-musleabi-gcc' | head -n1)" ]; then
+            curl -fSL -o .deps/arm-unknown-linux-musleabi.tar.xz "https://github.com/cross-tools/musl-cross/releases/latest/download/arm-unknown-linux-musleabi.tar.xz"
+            tar -xf .deps/arm-unknown-linux-musleabi.tar.xz -C .deps
+            rm -f .deps/arm-unknown-linux-musleabi.tar.xz
           fi
           if [ ! -d .deps/lvgl-9.2.2 ]; then
             curl -fSL -o .deps/lvgl-9.2.2.tar.gz "https://github.com/lvgl/lvgl/archive/refs/tags/v9.2.2.tar.gz"
@@ -48,8 +48,11 @@ jobs:
 
       - name: Build ha_panel and vdec_helper
         run: |
+          GCC_BIN="$(find "$PWD/.deps" -type f -name 'arm-*-linux-musleabi-gcc' | head -n1)"
+          STRIP_BIN="${GCC_BIN%-gcc}-strip"
           make -C ha_panel -j"$(nproc)" \
-            TOOLCHAIN="$PWD/.deps/arm-linux-musleabi-cross/bin" \
+            CC="$GCC_BIN" \
+            STRIP="$STRIP_BIN" \
             LVGL_DIR="$PWD/.deps/lvgl-9.2.2"
           make -C ha_panel vdec_helper
           file ha_panel/ha_panel ha_panel/vdec_helper

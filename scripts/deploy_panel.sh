@@ -26,11 +26,18 @@ if [ ! -d "$TOOLCHAIN_DIR" ] && [ -n "${TOOLCHAIN:-}" ] && [ -d "${TOOLCHAIN%/bi
 fi
 
 mkdir -p "$DEPS_DIR"
-if [ ! -x "$TOOLCHAIN_DIR/bin/arm-linux-musleabi-gcc" ]; then
-    echo "Downloading arm-linux-musleabi-cross toolchain..."
-    curl -fSL -o "$DEPS_DIR/arm-linux-musleabi-cross.tgz" "https://musl.cc/arm-linux-musleabi-cross.tgz"
-    tar -xf "$DEPS_DIR/arm-linux-musleabi-cross.tgz" -C "$DEPS_DIR"
+GCC_BIN="$(find "$DEPS_DIR" -maxdepth 4 -type f -name 'arm-*-linux-musleabi-gcc' 2>/dev/null | head -n1 || true)"
+if [ -z "$GCC_BIN" ] && [ -x "$TOOLCHAIN_DIR/bin/arm-linux-musleabi-gcc" ]; then
+    GCC_BIN="$TOOLCHAIN_DIR/bin/arm-linux-musleabi-gcc"
 fi
+if [ -z "$GCC_BIN" ]; then
+    echo "Downloading arm-unknown-linux-musleabi toolchain from GitHub..."
+    curl -fSL -o "$DEPS_DIR/arm-unknown-linux-musleabi.tar.xz" "https://github.com/cross-tools/musl-cross/releases/latest/download/arm-unknown-linux-musleabi.tar.xz"
+    tar -xf "$DEPS_DIR/arm-unknown-linux-musleabi.tar.xz" -C "$DEPS_DIR"
+    rm -f "$DEPS_DIR/arm-unknown-linux-musleabi.tar.xz"
+    GCC_BIN="$(find "$DEPS_DIR" -maxdepth 4 -type f -name 'arm-*-linux-musleabi-gcc' | head -n1)"
+fi
+STRIP_BIN="${GCC_BIN%-gcc}-strip"
 
 if [ ! -d "$LVGL_DIR" ]; then
     echo "Downloading LVGL v$LVGL_VER..."
@@ -40,7 +47,8 @@ fi
 
 echo "[1/3] Building ha_panel and vdec_helper..."
 make -C "$PANEL_DIR" -j"$(nproc)" \
-    TOOLCHAIN="$TOOLCHAIN_DIR/bin" \
+    CC="$GCC_BIN" \
+    STRIP="$STRIP_BIN" \
     LVGL_DIR="$LVGL_DIR"
 
 if ! command -v arm-linux-gnueabi-gcc >/dev/null 2>&1; then
