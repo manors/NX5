@@ -9,21 +9,10 @@
 #include "ui_network.h"
 #include "ui_settings.h"
 #include <fcntl.h>
-#include <linux/fb.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdlib.h>
-#include <sys/ioctl.h>
 #include <unistd.h>
-
-static int g_vsync_fb_fd = -1;
-static void vsync_flush_start_cb(lv_event_t *e) {
-    (void)e;
-    if (g_vsync_fb_fd >= 0) {
-        uint32_t zero = 0;
-        ioctl(g_vsync_fb_fd, FBIO_WAITFORVSYNC, &zero);
-    }
-}
 
 static volatile sig_atomic_t g_quit = 0;
 static void on_sig(int sig) { (void)sig; g_quit = 1; }
@@ -155,10 +144,6 @@ int main(void) {
 
     lv_display_t *disp = lv_linux_fbdev_create();
     lv_linux_fbdev_set_file(disp, "/dev/fb0");
-    g_vsync_fb_fd = open("/dev/fb0", O_RDWR | O_CLOEXEC);
-    if (g_vsync_fb_fd >= 0) {
-        lv_display_add_event_cb(disp, vsync_flush_start_cb, LV_EVENT_FLUSH_START, NULL);
-    }
     lv_indev_t *indev = lv_indev_create();
     lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(indev, hw_touch_read_cb);

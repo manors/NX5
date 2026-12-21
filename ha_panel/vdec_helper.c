@@ -26,6 +26,19 @@
 #define MAX_SLOTS 16
 static pthread_mutex_t g_vdec_mtx = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t g_vgs_mtx = PTHREAD_MUTEX_INITIALIZER;
+static int g_orig_stdout = -1;
+static int g_orig_stderr = -1;
+static int g_devnull_fd = -1;
+
+static void vdec_set_debug(bool on) {
+    if (g_orig_stdout < 0) g_orig_stdout = dup(STDOUT_FILENO);
+    if (g_orig_stderr < 0) g_orig_stderr = dup(STDERR_FILENO);
+    if (g_devnull_fd < 0) g_devnull_fd = open("/dev/null", O_WRONLY);
+    int out_fd = on ? g_orig_stdout : g_devnull_fd;
+    int err_fd = on ? g_orig_stderr : g_devnull_fd;
+    if (out_fd >= 0) dup2(out_fd, STDOUT_FILENO);
+    if (err_fd >= 0) dup2(err_fd, STDERR_FILENO);
+}
 
 /* ==================== Minimal MD5 for RTSP Digest Auth ==================== */
 typedef struct { uint32_t s[4]; uint32_t c[2]; uint8_t b[64]; } md5_ctx_t;
@@ -874,10 +887,14 @@ int main(int argc, char **argv) {
     if (fn_FY_MPI_SYS_Init) fn_FY_MPI_SYS_Init();
     printf("READY\n");
     fflush(stdout);
+    const char *env_dbg = getenv("VDEC_DEBUG");
+    vdec_set_debug(env_dbg && atoi(env_dbg) > 0);
 
     char line[512];
     while (!g_quit && fgets(line, sizeof(line), stdin)) {
-        if (strncmp(line, "STOPALL", 7) == 0) {
+        if (strncmp(line, "DEBUG ", 6) == 0) {
+            vdec_set_debug(atoi(line + 6) > 0);
+        } else if (strncmp(line, "STOPALL", 7) == 0) {
             fprintf(stderr, "vdec_helper: STOPALL\n");
             for (int i = 0; i < MAX_SLOTS; i++) stop_slot(i);
         } else if (strncmp(line, "STOP ", 5) == 0) {

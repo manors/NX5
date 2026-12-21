@@ -401,7 +401,7 @@ static void parse_history_batch(const char *json) {
 
 static void poll_history_once(void) {
     if (!g_cfg.ha_url[0] || !g_cfg.ha_token[0]) {
-        fprintf(stderr, "poll_history_once: missing url/token\n");
+        APP_LOG("poll_history_once: missing url/token\n");
         return;
     }
     char eids[MAX_HIST_ENTITIES][80];
@@ -414,7 +414,7 @@ static void poll_history_once(void) {
         }
     }
     if (total == 0) {
-        fprintf(stderr, "poll_history_once: total=0 (pages=%d)\n", g_dash.page_count);
+        APP_LOG("poll_history_once: total=0 (pages=%d)\n", g_dash.page_count);
         return;
     }
 
@@ -457,7 +457,7 @@ static void poll_history_once(void) {
         if (len > 2 && buf[0] == '[') parse_history_batch(buf);
         free(buf);
     }
-    fprintf(stderr, "History poll done: %d sensors, cached=%d\n", total, g_hist_count);
+    APP_LOG("History poll done: %d sensors, cached=%d\n", total, g_hist_count);
 }
 
 static void *hist_thread_fn(void *arg) {

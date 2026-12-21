@@ -20,9 +20,12 @@ typedef struct {
     char eth_ip[32];
     char eth_mask[32];
     char eth_gw[32];
+    bool debug_log;
 } app_cfg_t;
 
 extern app_cfg_t g_cfg;
+
+#define APP_LOG(fmt, ...) do { if (g_cfg.debug_log) fprintf(stderr, fmt, ##__VA_ARGS__); } while (0)
 
 void app_cfg_load(void);
 bool app_cfg_save(void);

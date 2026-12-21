@@ -1,4 +1,5 @@
 #include "cam_mgr.h"
+#include "app_cfg.h"
 #include "app_fonts.h"
 #include "card_common.h"
 #include "ui_dashboard.h"
@@ -64,6 +65,7 @@ static void ensure_helper_running(void) {
         char buf[32];
         ssize_t n = read(rfd[0], buf, sizeof(buf) - 1);
         (void)n;
+        cam_mgr_set_debug(g_cfg.debug_log);
     } else {
         close(pfd[1]);
     }
@@ -75,6 +77,10 @@ static void send_cmd(const char *cmd) {
         ssize_t r = write(g_vdec_in, cmd, strlen(cmd));
         (void)r;
     }
+}
+
+void cam_mgr_set_debug(bool enabled) {
+    send_cmd(enabled ? "DEBUG 1\n" : "DEBUG 0\n");
 }
 
 static void unmap_all_slots(void) {
@@ -187,7 +193,7 @@ void cam_mgr_open_fullscreen(const char *title, const char *sd_url, const char *
     if (g_fs_open) return;
     char url[160];
     derive_hd_url(sd_url, hd_url, url, sizeof(url));
-    fprintf(stderr, "cam_mgr_open_fullscreen: %s -> %s\n", title ? title : "", url);
+    APP_LOG("cam_mgr_open_fullscreen: %s -> %s\n", title ? title : "", url);
 
     g_fs_open = true;
     send_cmd("STOPALL\n");

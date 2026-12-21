@@ -1,4 +1,5 @@
 #include "hw_io.h"
+#include "app_cfg.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/input.h>
@@ -126,9 +127,8 @@ void hw_touch_init(void) {
         g_touch.min_y = abs_y.minimum;
         g_touch.max_y = abs_y.maximum;
     }
-    printf("Touch range: X=[%d..%d] Y=[%d..%d]\n",
-           g_touch.min_x, g_touch.max_x, g_touch.min_y, g_touch.max_y);
-    fflush(stdout);
+    APP_LOG("Touch range: X=[%d..%d] Y=[%d..%d]\n",
+            g_touch.min_x, g_touch.max_x, g_touch.min_y, g_touch.max_y);
 }
 
 static int map_coord(int val, int min_v, int max_v, int screen_max) {

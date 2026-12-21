@@ -1,5 +1,6 @@
 #include "ui_settings.h"
 #include "app_cfg.h"
+#include "cam_mgr.h"
 #include "ha_api.h"
 #include "hw_io.h"
 #include "ui_dashboard.h"
@@ -752,6 +753,18 @@ static void sys_refresh_cb(lv_event_t *e) {
     sys_refresh_status();
 }
 
+static void sys_debug_sw_cb(lv_event_t *e) {
+    lv_obj_t *sw = lv_event_get_target(e);
+    g_cfg.debug_log = lv_obj_has_state(sw, LV_STATE_CHECKED);
+    app_cfg_save();
+    cam_mgr_set_debug(g_cfg.debug_log);
+    if (g_sys_msg_lbl) {
+        lv_label_set_text(g_sys_msg_lbl, g_cfg.debug_log
+            ? "Debug logging enabled (/tmp/ha_panel.log)."
+            : "Debug logging disabled (quiet mode).");
+    }
+}
+
 static void build_system_tab(lv_obj_t *tab) {
     lv_obj_set_style_pad_all(tab, 12, 0);
 
@@ -810,9 +823,19 @@ static void build_system_tab(lv_obj_t *tab) {
     lv_label_set_text(lbk, "Backup /data");
     lv_obj_center(lbk);
 
+    lv_obj_t *lbl_dbg = lv_label_create(c1);
+    lv_obj_set_pos(lbl_dbg, 0, 342);
+    lv_label_set_text(lbl_dbg, "Debug Log (/tmp/ha_panel.log)");
+    lv_obj_set_style_text_color(lbl_dbg, lv_color_hex(0xD1D5DB), 0);
+
+    lv_obj_t *sw_dbg = lv_switch_create(c1);
+    lv_obj_set_pos(sw_dbg, 360, 336);
+    if (g_cfg.debug_log) lv_obj_add_state(sw_dbg, LV_STATE_CHECKED);
+    lv_obj_add_event_cb(sw_dbg, sys_debug_sw_cb, LV_EVENT_VALUE_CHANGED, NULL);
+
     g_sys_msg_lbl = lv_label_create(c1);
-    lv_obj_set_pos(g_sys_msg_lbl, 0, 340);
-    lv_obj_set_size(g_sys_msg_lbl, 426, 140);
+    lv_obj_set_pos(g_sys_msg_lbl, 0, 384);
+    lv_obj_set_size(g_sys_msg_lbl, 426, 108);
     lv_label_set_long_mode(g_sys_msg_lbl, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_color(g_sys_msg_lbl, lv_color_hex(0x6EE7B7), 0);
     lv_label_set_text(g_sys_msg_lbl, "Tip: Temporary deploy leaves Stock UI intact until you choose Persistent Install.");

@@ -87,6 +87,9 @@ void app_cfg_load(void) {
     read_str(buf, "eth_ip", g_cfg.eth_ip, sizeof(g_cfg.eth_ip));
     read_str(buf, "eth_mask", g_cfg.eth_mask, sizeof(g_cfg.eth_mask));
     read_str(buf, "eth_gw", g_cfg.eth_gw, sizeof(g_cfg.eth_gw));
+    g_cfg.debug_log = read_bool(buf, "debug_log", false);
+    const char *env_dbg = getenv("HA_PANEL_DEBUG");
+    if (env_dbg && atoi(env_dbg) > 0) g_cfg.debug_log = true;
 }
 
 bool app_cfg_save(void) {
@@ -107,7 +110,8 @@ bool app_cfg_save(void) {
             "  \"eth_dhcp\": %s,\n"
             "  \"eth_ip\": \"%s\",\n"
             "  \"eth_mask\": \"%s\",\n"
-            "  \"eth_gw\": \"%s\"\n"
+            "  \"eth_gw\": \"%s\",\n"
+            "  \"debug_log\": %s\n"
             "}\n",
             g_cfg.ha_url,
             g_cfg.ha_token,
@@ -125,7 +129,8 @@ bool app_cfg_save(void) {
             g_cfg.eth_dhcp ? "true" : "false",
             g_cfg.eth_ip,
             g_cfg.eth_mask,
-            g_cfg.eth_gw);
+            g_cfg.eth_gw,
+            g_cfg.debug_log ? "true" : "false");
     fclose(fp);
     return true;
 }
