@@ -1,10 +1,18 @@
-# NX5 嵌入式系统引导与启动链分析
+# 零洞 NX5 引导与启动链分析 (Lingdong NX5 Boot Chain Analysis)
 
-本文档记录 `NX5` 设备从硬件上电（SPL / U-Boot）到 Linux 内核、系统初始化脚本、原厂业务进程以及自定义启动钩子的完整启动流程。
+[中文](#中文文档) | [English](#english-documentation)
 
 ---
 
-## 启动总览
+<a id="中文文档"></a>
+
+## 中文文档
+
+本文档记录 **零洞 NX5 (Lingdong NX5)** 设备从硬件上电（SPL / U-Boot）到 Linux 内核、系统初始化脚本、原厂业务进程以及自定义启动钩子的完整启动流程。
+
+---
+
+### 启动总览
 
 ```text
 上电 -> SPL (mtd0) -> U-Boot (mtd1)
@@ -29,7 +37,7 @@
 
 ---
 
-## 1. Bootloader 阶段 (`mtd0` / `mtd1`)
+### 1. Bootloader 阶段 (`mtd0` / `mtd1`)
 
 1. **SPL (`mtd0`, 512 KiB)**：初始化基础时钟与 DDR（128 MiB），加载 U-Boot。
 2. **U-Boot (`mtd1`, 1 MiB)**：
@@ -52,7 +60,7 @@
 
 ---
 
-## 2. 内核与 `init` 阶段 (`mtd4` / `mtd5`)
+### 2. 内核与 `init` 阶段 (`mtd4` / `mtd5`)
 
 1. 内核将 `0x41100000` 处的 initrd 挂载为 `/`（`ext2`，7.8 MiB 内存盘），执行 `/init`（软链接至 `/bin/busybox`）。
 2. BusyBox `init` 读取 `/etc/inittab`：
@@ -62,7 +70,7 @@
 
 ---
 
-## 3. 系统服务与驱动加载 (`/etc/init.d/rcS`)
+### 3. 系统服务与驱动加载 (`/etc/init.d/rcS`)
 
 `rcS` 按文件名顺序执行 `/etc/init.d/S??*`：
 
@@ -74,7 +82,7 @@
 | `S40network` | 执行 `/sbin/ifup -a`（仅配置 `lo`），并执行 `ifconfig eth0 up`、`ifconfig lo up` |
 | `Sinit` | 核心挂载、驱动加载与应用拉起脚本（见下节） |
 
-### `Sinit` 执行流程
+#### `Sinit` 执行流程
 1. 创建 `/tmp/media`，挂载 `/dev/mtdblock6`（`squashfs` 只读）到 `/system`，挂载 `/dev/mtdblock9`（`yaffs2` 可读写）到 `/data`。
 2. 进入 `/system/ko` 执行 `./loadkol.sh -i`：
    - 划分物理内存：`os_mem_size=96M`，`mmz_start=0x46000000`，`mmz_size=32M`。
@@ -85,7 +93,7 @@
 
 ---
 
-## 4. 原厂应用层启动链 (`/system/user/`)
+### 4. 原厂应用层启动链 (`/system/user/`)
 
 1. **`/system/user/start_app.sh`**：
    - 写入 DNS 配置到 `/tmp/resolv.conf`，创建 `/dev/pts/0~5` 并挂载 `devpts`，启动 `telnetd &`。
@@ -104,11 +112,115 @@
 
 ---
 
-## 5. 自定义扩展启动钩子 (`/data/bin/start_app.sh`)
+### 5. 自定义扩展启动钩子 (`/data/bin/start_app.sh`)
 
-利用 `Sinit` 中对 `/data/bin/data_app.sh` 的检测逻辑，目前已部署自定义启动脚本 `/data/bin/start_app.sh`，开机自动完成：
-1. 将可写目录 `/data/root` bind 挂载到 `/root`，使 SSH 公钥持久化。
+利用 `Sinit` 中对 `/data/bin/data_app.sh` 的检测逻辑，通过部署 `/data/bin/start_app.sh` 实现开机自启：
+1. 将可写目录 `/data/root` bind 挂载到 `/root`（或 `/tmp/root_home`），使 SSH 公钥持久化。
 2. 将 `/nohup.out` 软链接至 `/tmp/nohup.out`，将 `/etc/dropbear` 软链接至 `/data/dropbear/etc`，避免占满 `/` 内存盘。
 3. 启动 `/data/dropbear/start_dropbear.sh`（Dropbear SSH 服务，端口 `22`）。
-4. 启动 `udhcpc -i eth0 -p /tmp/udhcpc_eth0.pid -b`（有线网卡 DHCP 后台守护）。
-5. 后台延迟 10 秒重新执行 `chmod 700 /data/root /data/root/.ssh` 与 `chmod 600 /data/root/.ssh/authorized_keys`，抵消 `ota_module` 启动时 `chmod 777 /data/ -R` 对 SSH 免密权限的破坏。
+4. 从 `/dev/mtd7` 读取出厂 MAC 地址初始化 `eth0` 与 `wlan0`，启动 `wpa_supplicant` 与 `udhcpc`。
+5. 若存在 `/data/bin/ha_panel`，则后台拉起 `/data/bin/ha_panel`；若同时存在 `/data/productionTest`，原厂 `lingdong_app.sh` 将被跳过，防止 `ota_module` 对 `/data/` 执行 `chmod 777 -R`。
+
+---
+
+<a id="english-documentation"></a>
+
+## English Documentation
+
+This document details the complete boot chain of the **Lingdong NX5 (零洞 NX5)** device, from power-on (SPL / U-Boot) through the Linux kernel, init scripts, stock services, and custom startup hooks.
+
+---
+
+### Boot Overview
+
+```text
+Power-on -> SPL (mtd0) -> U-Boot (mtd1)
+                             ├─ Check mtd8 (update) for valid OTA header
+                             └─ Load Kernel (mtd4) + DTB (mtd3) + initrd (mtd5) -> bootz
+                                     │
+                                     ▼
+                          Linux Kernel 4.9.138 -> /init (BusyBox init)
+                                     │
+                                     ▼
+                          /etc/inittab -> /etc/init.d/rcS
+                             ├─ S01logging (syslogd / klogd)
+                             ├─ S10udev
+                             ├─ S20urandom
+                             ├─ S40network (ifup -a / ifconfig eth0 up)
+                             └─ Sinit
+                                  ├─ Mount /system (mtdblock6, squashfs) & /data (mtdblock9, yaffs2)
+                                  ├─ /system/ko/loadkol.sh -i (Load drivers & MMZ)
+                                  ├─ /system/user/start_app.sh & (Stock application chain)
+                                  └─ /data/bin/start_app.sh & (Custom hook if data_app.sh exists)
+```
+
+---
+
+### 1. Bootloader Stage (`mtd0` / `mtd1`)
+
+1. **SPL (`mtd0`, 512 KiB)**: Initializes base clocks and 128 MiB DDR, then loads U-Boot.
+2. **U-Boot (`mtd1`, 1 MiB)**:
+   - **OTA Check (`check_update`)**: Checks the end of `mtd8` (`update`, 40 MiB) for a valid `otainfo` header (`partcnt`, `pagecnt`, `checksum`). If valid, flashes target partitions, erases `mtd8`, and reboots.
+   - **Kernel Load (`bootcmd`)**:
+     ```text
+     sf probe 0;
+     sf read 0x40008000 0x280000 0x300000;
+     sf read 0x41000000 0x200000 0x10000;
+     sf read 0x41100000 0x900000 0x400000;
+     bootz 0x40008000 - 0x41000000;
+     ```
+     - `0x40008000`: Linux kernel (`zImage`)
+     - `0x41000000`: Device Tree Blob (`dtb`)
+     - `0x41100000`: initrd rootfs (`mtd5`)
+   - **Kernel Command Line (`bootargs`)**:
+     ```text
+     earlyprintk initrd=0x41100000,0x400000 root=/dev/ram rw init=/init
+     ```
+
+---
+
+### 2. Kernel & `init` Stage (`mtd4` / `mtd5`)
+
+1. The kernel mounts the initrd at `0x41100000` as `/` (`ext2`, 7.8 MiB RAM disk) and executes `/init` (symlink to `/bin/busybox`).
+2. BusyBox `init` reads `/etc/inittab`:
+   - `::sysinit:` mounts `proc`, remounts `/` rw, creates `/dev/pts` and `/dev/shm`, runs `mount -a`, and sets hostname `NX5`.
+   - Executes `/etc/init.d/rcS`.
+   - Serial console: `ttyS0::respawn:login -f root` (115200bps passwordless root shell).
+
+---
+
+### 3. System Services & Driver Loading (`/etc/init.d/rcS`)
+
+| Script | Purpose |
+| :--- | :--- |
+| `S01logging` | Starts `/sbin/syslogd -n` & `/sbin/klogd -n` (logs to `/tmp/messages`) |
+| `S10udev` | Device node initialization |
+| `S20urandom` | Initializes entropy pool |
+| `S40network` | Runs `/sbin/ifup -a` (`lo`), `ifconfig eth0 up`, `ifconfig lo up` |
+| `Sinit` | Core mount, driver loading, and app launch script |
+
+#### `Sinit` Flow
+1. Mounts `/dev/mtdblock6` (`squashfs` RO) at `/system` and `/dev/mtdblock9` (`yaffs2` RW) at `/data`.
+2. Runs `/system/ko/loadkol.sh -i`:
+   - Configures memory split: `os_mem_size=96M`, `mmz_start=0x46000000`, `mmz_size=32M`.
+   - Loads kernel modules: `mmz.ko`, `fy_media.ko`, `fybase.ko`, `sys.ko`, `lcm.ko (lcm=3 1024x600@60)`, `vou.ko`, `jpeg.ko`, `vdu.ko`, `vppu.ko`, `fyfb.ko`, `acw.ko`, `tp.ko (gslX680)`, `ssv6x5x.ko (SSV6006C Wi-Fi)`, `hwtimer.ko`, `ioctrl.ko`.
+   - Configures pinmux registers via `devmem` (`0x3f10001c`, `0x3f100020`).
+3. Launches `/system/user/start_app.sh &`.
+4. Checks if `/data/bin/data_app.sh` exists; if present, `chmod 777`s it and launches `/data/bin/start_app.sh &`.
+
+---
+
+### 4. Stock Application Chain (`/system/user/`)
+
+1. **`/system/user/start_app.sh`**: Configures `/tmp/resolv.conf`, `/dev/pts/0~5`, starts `telnetd &`, and launches `./lingdong_app.sh &` unless `/data/productionTest` exists.
+2. **`/system/user/lingdong_app.sh`**: Resets `eth0`, exports `PATH`/`LD_LIBRARY_PATH`/`QT_PLUGIN_PATH`/`TZ='CST-8'`, initializes `/data` defaults from `/system/user/etc/useretc/`, and starts `aciga_broker`, `aciga_devinfo`, `aciga_ult_dg`, `aciga_guardian` (which supervises `aciga_z3gateway`, `mgw_bt`, `ota_module`, etc.), and `aciga_lvgl`.
+
+---
+
+### 5. Custom Startup Hook (`/data/bin/start_app.sh`)
+
+Leveraging `Sinit`'s `/data/bin/data_app.sh` check, persistent deployments use `/data/bin/start_app.sh` to:
+1. Persist SSH `authorized_keys` via `/tmp/root_home` bind-mounted to `/root` and symlink `/etc/dropbear` -> `/data/dropbear/etc`.
+2. Start Dropbear SSH (`/data/dropbear/start_dropbear.sh`, port `22`).
+3. Restore factory MAC addresses from `/dev/mtd7` for `eth0` and `wlan0`, and start `wpa_supplicant` + `udhcpc`.
+4. Launch `/data/bin/ha_panel` (while `/data/productionTest` prevents the stock `lingdong_app.sh` and `ota_module`'s `chmod 777 /data/ -R` from running).
