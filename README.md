@@ -83,14 +83,14 @@ arm-linux-gnueabi-gcc -O2 -mfpu=neon -mfloat-abi=softfp \
 零洞 NX5 原厂系统开启了串口免密 root 及 Telnet 调试（默认密码通常为 `123456`）。
 
 #### 4.1 二进制包免编译安装（推荐，基于 GitHub Releases）
-无需配置交叉编译环境，可直接下载 GitHub Releases 预编译二进制并一键部署到设备：
+无需克隆仓库或配置交叉编译环境，直接下载 GitHub Releases 预编译二进制并一键部署到设备（需设备已开启 SSH；若为全新未开启 SSH 的设备，请使用 4.2 节首次安装）：
 
 ```bash
-# 从最新 Release 自动下载 ha_panel 与 vdec_helper 并部署到 NX5
-./scripts/install_release.sh <NX5_IP> [latest|v0.0.1] [telnet_password]
+# 一键下载最新 Release 二进制并部署到 NX5（将 <NX5_IP> 替换为设备 IP）
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/manors/NX5/main/scripts/install_release.sh)" -- <NX5_IP>
 
-# 或先手动下载解压 nx5-ha-panel-*.tar.gz，再从本地目录安装
-./scripts/install_release.sh --from-dir ./nx5-ha-panel-0.0.1 <NX5_IP> [telnet_password]
+# 如需指定版本（例如 v0.0.1）：
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/manors/NX5/main/scripts/install_release.sh)" -- <NX5_IP> v0.0.1
 ```
 
 > 发布新版本时，只需推送形如 `v*` 的 Git Tag（如 `git tag v0.0.1 && git push origin v0.0.1`），GitHub Actions 会自动编译 `ha_panel`、`vdec_helper` 并发布 Release 压缩包与 `SHA256SUMS.txt`。
@@ -322,14 +322,14 @@ arm-linux-gnueabi-gcc -O2 -mfpu=neon -mfloat-abi=softfp \
 ### 4. Temporary Run & Persistent Deployment
 
 #### 4.1 Binary Release Installation (No Build Required, Recommended)
-Deploy pre-built `ha_panel` and `vdec_helper` binaries directly from GitHub Releases without setting up a cross-compiler:
+Deploy pre-built `ha_panel` and `vdec_helper` binaries directly from GitHub Releases without cloning the repo or setting up a cross-compiler (requires SSH enabled on the device; for a fresh stock device without SSH, use Section 4.2):
 
 ```bash
-# Download latest (or specific tag) release binaries and deploy to NX5
-./scripts/install_release.sh <NX5_IP> [latest|v0.0.1] [telnet_password]
+# Download latest release binaries and deploy to NX5
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/manors/NX5/main/scripts/install_release.sh)" -- <NX5_IP>
 
-# Or install from an extracted local release directory
-./scripts/install_release.sh --from-dir ./nx5-ha-panel-0.0.1 <NX5_IP> [telnet_password]
+# Or pin a specific release tag (e.g. v0.0.1):
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/manors/NX5/main/scripts/install_release.sh)" -- <NX5_IP> v0.0.1
 ```
 
 > Pushing a `v*` tag (e.g. `git tag v0.0.1 && git push origin v0.0.1`) automatically triggers GitHub Actions to build `ha_panel` and `vdec_helper` and publish a GitHub Release with `SHA256SUMS.txt`.

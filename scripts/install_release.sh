@@ -8,9 +8,17 @@ set -euo pipefail
 #   ./scripts/install_release.sh <target_ip> [version_tag|latest] [telnet_password]
 #   ./scripts/install_release.sh --from-dir <dir> <target_ip> [telnet_password]
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-[ -f "$SCRIPT_DIR/env.sh" ] && . "$SCRIPT_DIR/env.sh"
-ensure_host_deps curl ssh
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || pwd)"
+if [ -f "$SCRIPT_DIR/env.sh" ]; then
+    . "$SCRIPT_DIR/env.sh"
+    ensure_host_deps curl ssh
+else
+    NX5_HOST="${NX5_HOST:-}"
+    NX5_TELNET_PASS="${NX5_TELNET_PASS:-123456}"
+    for _cmd in curl ssh; do
+        command -v "$_cmd" >/dev/null 2>&1 || { echo "Error: '$_cmd' is required." >&2; exit 1; }
+    done
+fi
 
 FROM_DIR=""
 if [ "${1:-}" = "--from-dir" ]; then
@@ -58,8 +66,14 @@ chmod +x "$BIN_DIR/ha_panel"
 
 echo "[2/4] Checking SSH access on $HOST..."
 if ! ssh $SSH_OPTS "root@$HOST" "true" 2>/dev/null; then
-    echo "SSH not active yet, deploying temporary Dropbear SSH via Telnet..."
-    "$SCRIPT_DIR/deploy_ssh.sh" "$HOST" "$TELNET_PASS"
+    if [ -x "$SCRIPT_DIR/deploy_ssh.sh" ]; then
+        echo "SSH not active yet, deploying temporary Dropbear SSH via Telnet..."
+        "$SCRIPT_DIR/deploy_ssh.sh" "$HOST" "$TELNET_PASS"
+    else
+        echo "Error: SSH is not active on $HOST and local scripts/deploy_ssh.sh was not found." >&2
+        echo "Please clone the repo and run ./scripts/deploy_ssh.sh $HOST first, or enable SSH on the device." >&2
+        exit 1
+    fi
 fi
 
 echo "[3/4] Installing CA certificates and binaries to $HOST:/data/bin/ ..."
