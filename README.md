@@ -249,6 +249,15 @@ NX5/
 
 ---
 
+### 8. 功能规划 (Roadmap)
+
+- [ ] **实现蓝牙代理**：基于板载蓝牙/BLE 模组（`/dev/ttyS2`）实现 Home Assistant Bluetooth Proxy。
+- [ ] **实现 Zigbee 代理**：基于板载 Zigbee 模组（`/dev/ttyS3`，`115200bps`）实现 Zigbee 串口透传 / 网关代理（兼容 Zigbee2MQTT / ZHA）。
+- [ ] **实现声音输入与输出**：基于 `acw.ko`（`/dev/acw-0`）与 `libAudioIn.so` / `libAudioOut.so` / `libAudioCodec.so` 实现提示音/MP3 播放、HA TTS 语音播报以及麦克风推流至 Home Assistant Assist。
+- [ ] **实现远程语音广播与对讲**：支持按住按键（物理按键或屏幕按钮）说话，单播或广播到预设远端设备，并支持双向实时语音对讲。
+
+---
+
 <a id="english-documentation"></a>
 
 ## English Documentation
@@ -396,3 +405,12 @@ Runtime configs live in `/data/etc/` (excluded from Git):
    - `/dev/gl_ioctrl` only allows a single open file descriptor; use `O_CLOEXEC` and avoid leaking FDs into child processes.
    - Remove `LV_OBJ_FLAG_PRESS_LOCK` on interactive widgets so dragging off a button before release does not trigger unintended clicks.
    - See [hardware_info.md](hardware_info.md) and [boot_chain.md](boot_chain.md) for full hardware and boot-chain documentation.
+
+---
+
+### 8. Roadmap
+
+- [ ] **Bluetooth Proxy**: Implement a Home Assistant Bluetooth Proxy using the onboard BLE module (`/dev/ttyS2`).
+- [ ] **Zigbee Proxy**: Implement a Zigbee serial bridge / coordinator proxy over the onboard Zigbee module (`/dev/ttyS3`, `115200bps`, for Zigbee2MQTT / ZHA).
+- [ ] **Audio Input & Output**: Implement audio playback, Home Assistant TTS announcements, and microphone streaming to HA Assist via `acw.ko` (`/dev/acw-0`) and `libAudioIn.so` / `libAudioOut.so` / `libAudioCodec.so`.
+- [ ] **Remote Voice Broadcast & Intercom**: Support push-to-talk (via physical keys or on-screen button) to unicast or broadcast voice to preset remote endpoints, as well as two-way intercom.
