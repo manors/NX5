@@ -204,6 +204,7 @@ int main(void) {
         if (ms > 10) ms = 10;
         usleep(ms * 1000);
     }
+    ui_settings_on_leave();
     cam_mgr_deinit();
     hw_deinit();
     return 0;

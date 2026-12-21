@@ -22,6 +22,14 @@ static lv_obj_t *g_key_led_sw[4];
 static int g_rgb[3] = {0, 0, 0};
 static int g_breathe_phase = 100;
 static int g_breathe_dir = -1;
+static bool g_settings_dirty = false;
+
+void ui_settings_on_leave(void) {
+    if (g_settings_dirty) {
+        app_cfg_save();
+        g_settings_dirty = false;
+    }
+}
 
 /* HA API controls */
 static lv_obj_t *g_ta_ha_url = NULL;
@@ -42,7 +50,7 @@ static void apply_rgb_from_state(void) {
     if (g_lbl_r) lv_label_set_text_fmt(g_lbl_r, "Red: %d%%", g_rgb[0]);
     if (g_lbl_g) lv_label_set_text_fmt(g_lbl_g, "Green: %d%%", g_rgb[1]);
     if (g_lbl_b) lv_label_set_text_fmt(g_lbl_b, "Blue: %d%%", g_rgb[2]);
-    app_cfg_save();
+    g_settings_dirty = true;
 }
 
 static void rgb_breathe_timer_cb(lv_timer_t *t) {
@@ -77,7 +85,7 @@ static void breathe_cb_event(lv_event_t *e) {
         hw_set_rgb(g_rgb[0], g_rgb[1], g_rgb[2]);
     }
     g_cfg.rgb_breathe = lv_obj_has_state(g_breathe_cb, LV_STATE_CHECKED);
-    app_cfg_save();
+    g_settings_dirty = true;
 }
 
 static void rgb_slider_cb(lv_event_t *e) {
@@ -119,7 +127,7 @@ static void key_led_sw_cb(lv_event_t *e) {
     bool on = lv_obj_has_state(sw, LV_STATE_CHECKED);
     hw_set_key_led(idx, on);
     g_cfg.key_leds[idx] = on;
-    app_cfg_save();
+    g_settings_dirty = true;
 }
 
 static void build_led_tab(lv_obj_t *tab) {
@@ -457,7 +465,7 @@ static void bright_slider_cb(lv_event_t *e) {
     hw_set_brightness(v);
     g_cfg.lcd_brightness = v;
     if (g_bright_lbl) lv_label_set_text_fmt(g_bright_lbl, "Backlight: %d / 10", v);
-    app_cfg_save();
+    g_settings_dirty = true;
 }
 
 static void color_overlay_click_cb(lv_event_t *e) {
@@ -756,7 +764,7 @@ static void sys_refresh_cb(lv_event_t *e) {
 static void sys_debug_sw_cb(lv_event_t *e) {
     lv_obj_t *sw = lv_event_get_target(e);
     g_cfg.debug_log = lv_obj_has_state(sw, LV_STATE_CHECKED);
-    app_cfg_save();
+    g_settings_dirty = true;
     cam_mgr_set_debug(g_cfg.debug_log);
     if (g_sys_msg_lbl) {
         lv_label_set_text(g_sys_msg_lbl, g_cfg.debug_log

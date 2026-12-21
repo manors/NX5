@@ -6,6 +6,7 @@
 #include "ha_api.h"
 #include "mdi_icons.h"
 #include "ui_editor.h"
+#include "ui_settings.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -47,6 +48,10 @@ card_rt_t *ui_dashboard_get_rt_cards(void) { return g_cards_rt; }
 int ui_dashboard_get_rt_count(void) { return g_cards_rt_cnt; }
 
 static void select_primary_tab(int idx) {
+    int prev_tab = g_active_tab;
+    if (prev_tab == -1 && idx != -1) {
+        ui_settings_on_leave();
+    }
     g_active_tab = idx;
     for (int i = 0; i < g_dash.page_count; i++) {
         if (i == idx) {
