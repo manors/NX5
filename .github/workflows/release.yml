@@ -78,7 +78,7 @@ jobs:
           docker run --rm -v "$PWD:/work" -w /work/ha_panel ubuntu:18.04 bash -c '
             set -e
             apt-get update
-            apt-get install -y --no-install-recommends make gcc-arm-linux-gnueabi binutils-arm-linux-gnueabi
+            apt-get install -y --no-install-recommends make gcc-arm-linux-gnueabi libc6-dev-armel-cross binutils-arm-linux-gnueabi
             make vdec_helper
             echo "Required GLIBC versions:"
             readelf -V vdec_helper | grep -oE "GLIBC_2\.[0-9]+" | sort -u

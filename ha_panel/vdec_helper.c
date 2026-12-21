@@ -506,8 +506,7 @@ static void *vdec_out_fn(void *arg) {
             vgs_blk = fn_FY_MPI_VB_GetBlock(vgs_pool, vgs_sz, NULL);
             if (vgs_blk != (uint32_t)-1) {
                 vgs_phy = fn_FY_MPI_VB_Handle2PhysAddr(vgs_blk);
-                vgs_vir = fn_FY_MPI_SYS_MmapCache ? fn_FY_MPI_SYS_MmapCache(vgs_phy, vgs_sz)
-                                                  : fn_FY_MPI_SYS_Mmap(vgs_phy, vgs_sz);
+                vgs_vir = fn_FY_MPI_SYS_Mmap(vgs_phy, vgs_sz);
             }
         }
         if (!vgs_vir || !vgs_phy) {
@@ -545,9 +544,6 @@ static void *vdec_out_fn(void *arg) {
             pthread_mutex_unlock(&g_vgs_mtx);
             fn_FY_MPI_VDEC_ReleaseImage(sl->vdec_chn, fy_frame);
             if (r == 0) {
-                if (fn_FY_MPI_SYS_MmzFlushCache) {
-                    fn_FY_MPI_SYS_MmzFlushCache(vgs_phy, vgs_vir, vgs_sz);
-                }
                 const uint8_t *vy = (const uint8_t *)vgs_vir;
                 const uint8_t *vuv = vy + vgs_stride * (uint32_t)sl->out_h;
                 size_t frame_sz = (size_t)hdr->reserved[0];

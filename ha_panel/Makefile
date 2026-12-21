@@ -11,7 +11,7 @@ CFLAGS  := -Os -Wall -Wextra -I. -I$(LVGL_DIR) -DLV_CONF_INCLUDE_SIMPLE
 LDFLAGS := -static -lpthread -lm
 
 APP_SRCS := main.c ui_dashboard.c ui_editor.c card_switch.c card_sensor.c card_climate.c card_cover.c card_vacuum.c card_camera.c cam_mgr.c ui_settings.c ui_network.c dash_cfg.c ha_api.c app_fonts.c mdi_icons.c net_mgr.c hw_io.c app_cfg.c
-LVGL_SRCS := $(shell find $(LVGL_DIR)/src -name '*.c')
+LVGL_SRCS := $(shell find $(LVGL_DIR)/src -name '*.c' 2>/dev/null)
 
 OBJS := $(patsubst %.c,build/app/%.o,$(APP_SRCS)) \
         $(patsubst $(LVGL_DIR)/src/%.c,build/lvgl/%.o,$(LVGL_SRCS))
