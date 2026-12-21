@@ -82,7 +82,20 @@ arm-linux-gnueabi-gcc -O2 -mfpu=neon -mfloat-abi=softfp \
 
 零洞 NX5 原厂系统开启了串口免密 root 及 Telnet 调试（默认密码通常为 `123456`）。
 
-#### 4.1 首次临时安装（重启即恢复原厂）
+#### 4.1 二进制包免编译安装（推荐，基于 GitHub Releases）
+无需配置交叉编译环境，可直接下载 GitHub Releases 预编译二进制并一键部署到设备：
+
+```bash
+# 从最新 Release 自动下载 ha_panel 与 vdec_helper 并部署到 NX5
+./scripts/install_release.sh <NX5_IP> [latest|v0.0.1] [telnet_password]
+
+# 或先手动下载解压 nx5-ha-panel-*.tar.gz，再从本地目录安装
+./scripts/install_release.sh --from-dir ./nx5-ha-panel-0.0.1 <NX5_IP> [telnet_password]
+```
+
+> 发布新版本时，只需推送形如 `v*` 的 Git Tag（如 `git tag v0.0.1 && git push origin v0.0.1`），GitHub Actions 会自动编译 `ha_panel`、`vdec_helper` 并发布 Release 压缩包与 `SHA256SUMS.txt`。
+
+#### 4.2 源码临时安装（重启即恢复原厂）
 在宿主机配置 `scripts/env.sh` 或直接传参执行一键脚本：
 
 ```bash
@@ -94,7 +107,7 @@ arm-linux-gnueabi-gcc -O2 -mfpu=neon -mfloat-abi=softfp \
 2. 上传 CA 根证书到 `/data/etc/ca-certificates.crt`（用于 Home Assistant HTTPS 请求）。
 3. 停止原厂 `aciga_*` 进程，上传图标字体 `/data/etc/mdi.ttf`（如存在）、`ha_panel` 到 `/data/bin/ha_panel` 与 `vdec_helper` 到 `/data/bin/vdec_helper` 并立即启动。
 
-#### 4.2 持久部署（开机自启）
+#### 4.3 持久部署（开机自启）
 NX5 引导脚本 `/etc/init.d/Sinit` 会在启动时检查 `/data/bin/data_app.sh` 是否存在，若存在则执行 `/data/bin/start_app.sh`。
 
 1. 在设备屏幕进入 **Settings -> System**。
@@ -308,7 +321,20 @@ arm-linux-gnueabi-gcc -O2 -mfpu=neon -mfloat-abi=softfp \
 
 ### 4. Temporary Run & Persistent Deployment
 
-#### 4.1 First-Time Non-Persistent Setup (Reverts on Reboot)
+#### 4.1 Binary Release Installation (No Build Required, Recommended)
+Deploy pre-built `ha_panel` and `vdec_helper` binaries directly from GitHub Releases without setting up a cross-compiler:
+
+```bash
+# Download latest (or specific tag) release binaries and deploy to NX5
+./scripts/install_release.sh <NX5_IP> [latest|v0.0.1] [telnet_password]
+
+# Or install from an extracted local release directory
+./scripts/install_release.sh --from-dir ./nx5-ha-panel-0.0.1 <NX5_IP> [telnet_password]
+```
+
+> Pushing a `v*` tag (e.g. `git tag v0.0.1 && git push origin v0.0.1`) automatically triggers GitHub Actions to build `ha_panel` and `vdec_helper` and publish a GitHub Release with `SHA256SUMS.txt`.
+
+#### 4.2 Source-Based Non-Persistent Setup (Reverts on Reboot)
 ```bash
 ./scripts/setup.sh <NX5_IP> [telnet_password]
 ```
@@ -317,7 +343,7 @@ This script:
 2. Uploads `/data/etc/ca-certificates.crt` for HTTPS Home Assistant endpoints.
 3. Stops the stock `aciga_*` processes, uploads `/data/etc/mdi.ttf` (if present), `/data/bin/ha_panel`, and `/data/bin/vdec_helper`, and launches `ha_panel`.
 
-#### 4.2 Persistent Deployment (Autostart)
+#### 4.3 Persistent Deployment (Autostart)
 The stock `/etc/init.d/Sinit` script automatically executes `/data/bin/start_app.sh` if `/data/bin/data_app.sh` exists.
 1. On the NX5 screen, navigate to **Settings -> System**.
 2. Tap **Persistent Install**: creates `/data/productionTest`, `/data/bin/data_app.sh`, and `/data/bin/start_app.sh` to persist Dropbear SSH, MAC/network initialization, and `ha_panel` autostart.

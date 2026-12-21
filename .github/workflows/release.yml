@@ -1,0 +1,87 @@
+name: Build & Release NX5 HA Panel
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y curl tar make file gcc-arm-linux-gnueabi binutils-arm-linux-gnueabi
+
+      - name: Cache toolchain and LVGL
+        id: cache-deps
+        uses: actions/cache@v4
+        with:
+          path: .deps
+          key: nx5-deps-musl-lvgl-9.2.2
+
+      - name: Download musl cross toolchain and LVGL 9.2.2
+        if: steps.cache-deps.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p .deps
+          if [ ! -x .deps/arm-linux-musleabi-cross/bin/arm-linux-musleabi-gcc ]; then
+            curl -fSL -o .deps/arm-linux-musleabi-cross.tgz "https://musl.cc/arm-linux-musleabi-cross.tgz"
+            tar -xf .deps/arm-linux-musleabi-cross.tgz -C .deps
+            rm -f .deps/arm-linux-musleabi-cross.tgz
+          fi
+          if [ ! -d .deps/lvgl-9.2.2 ]; then
+            curl -fSL -o .deps/lvgl-9.2.2.tar.gz "https://github.com/lvgl/lvgl/archive/refs/tags/v9.2.2.tar.gz"
+            tar -xf .deps/lvgl-9.2.2.tar.gz -C .deps
+            rm -f .deps/lvgl-9.2.2.tar.gz
+          fi
+
+      - name: Build ha_panel and vdec_helper
+        run: |
+          make -C ha_panel -j"$(nproc)" \
+            TOOLCHAIN="$PWD/.deps/arm-linux-musleabi-cross/bin" \
+            LVGL_DIR="$PWD/.deps/lvgl-9.2.2"
+          make -C ha_panel vdec_helper
+          file ha_panel/ha_panel ha_panel/vdec_helper
+
+      - name: Package release artifacts
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [[ "$GITHUB_REF" != refs/tags/* ]]; then
+            VERSION="dev-${GITHUB_SHA::7}"
+          fi
+          mkdir -p dist/nx5-ha-panel-"$VERSION"
+          cp ha_panel/ha_panel ha_panel/vdec_helper dist/
+          cp ha_panel/ha_panel ha_panel/vdec_helper dist/nx5-ha-panel-"$VERSION"/
+          cp -r scripts README.md dist/nx5-ha-panel-"$VERSION"/
+          tar -czf "dist/nx5-ha-panel-${VERSION}.tar.gz" -C dist "nx5-ha-panel-${VERSION}"
+          rm -rf "dist/nx5-ha-panel-${VERSION}"
+          (cd dist && sha256sum ha_panel vdec_helper "nx5-ha-panel-${VERSION}.tar.gz" > SHA256SUMS.txt)
+          ls -lh dist/
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: nx5-ha-panel-binaries
+          path: dist/*
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/ha_panel
+            dist/vdec_helper
+            dist/nx5-ha-panel-*.tar.gz
+            dist/SHA256SUMS.txt
