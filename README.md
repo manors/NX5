@@ -1,5 +1,7 @@
 # 零洞 NX5 Home Assistant 触控面板 (Lingdong NX5 HA Panel)
 
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+
 [中文](#中文文档) | [English](#english-documentation)
 
 ---
@@ -258,6 +260,12 @@ NX5/
 
 ---
 
+### 9. 开源协议 (License)
+
+本项目基于 **[GNU General Public License v3.0 (GPL-3.0)](LICENSE)** 协议开源。任何衍生或二次分发作品须继续以 GPL-3.0 协议开放源码。
+
+---
+
 <a id="english-documentation"></a>
 
 ## English Documentation
@@ -414,3 +422,9 @@ Runtime configs live in `/data/etc/` (excluded from Git):
 - [ ] **Zigbee Proxy**: Implement a Zigbee serial bridge / coordinator proxy over the onboard Zigbee module (`/dev/ttyS3`, `115200bps`, for Zigbee2MQTT / ZHA).
 - [ ] **Audio Input & Output**: Implement audio playback, Home Assistant TTS announcements, and microphone streaming to HA Assist via `acw.ko` (`/dev/acw-0`) and `libAudioIn.so` / `libAudioOut.so` / `libAudioCodec.so`.
 - [ ] **Remote Voice Broadcast & Intercom**: Support push-to-talk (via physical keys or on-screen button) to unicast or broadcast voice to preset remote endpoints, as well as two-way intercom.
+
+---
+
+### 9. License
+
+This project is licensed under the **[GNU General Public License v3.0 (GPL-3.0)](LICENSE)**. Any derivative or redistributed works must also be released under the GPL-3.0 license.
