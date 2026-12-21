@@ -11,6 +11,8 @@ typedef struct {
     dash_node_t *parent_panel;
     dash_subpage_t *parent_sp;
     int item_idx;
+    int page_idx;
+    int subpage_idx;
     int pw;
     int ph;
     lv_obj_t *card_obj;
@@ -31,6 +33,10 @@ typedef struct {
     char clim_last_on_mode[16];
     int clim_mode_cnt;
     uint32_t last_mode_sig;
+    /* Camera card widgets */
+    lv_obj_t *cam_img;
+    int cam_w;
+    int cam_h;
 } card_rt_t;
 
 uint32_t card_parse_hex_color(const char *s, uint32_t def);
@@ -51,5 +57,8 @@ void card_cover_update(card_rt_t *rt);
 
 void card_vacuum_build(card_rt_t *rt);
 void card_vacuum_update(card_rt_t *rt);
+
+void card_camera_build(card_rt_t *rt);
+void card_camera_click(card_rt_t *rt);
 
 #endif

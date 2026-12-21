@@ -222,6 +222,7 @@ static const char *parse_node(const char *p, dash_node_t **out_node, const char 
         else if (strcmp(key, "title") == 0)     p = parse_str(p, n->title, sizeof(n->title));
         else if (strcmp(key, "icon") == 0)      p = parse_str(p, n->icon, sizeof(n->icon));
         else if (strcmp(key, "entity_id") == 0) p = parse_str(p, n->entity_id, sizeof(n->entity_id));
+        else if (strcmp(key, "hd_url") == 0)    p = parse_str(p, n->hd_url, sizeof(n->hd_url));
         else if (strcmp(key, "column_span") == 0) p = parse_int(p, &n->column_span);
         else if (strcmp(key, "row_span") == 0)    p = parse_int(p, &n->row_span);
         else if (strcmp(key, "dimmable") == 0)  p = parse_bool(p, &n->dimmable);
@@ -504,6 +505,7 @@ static void write_node(FILE *fp, const dash_node_t *n, int depth, bool comma) {
         write_escaped(fp, n->icon);
         fprintf(fp, ", \"entity_id\": ");
         write_escaped(fp, n->entity_id);
+        if (n->hd_url[0]) { fprintf(fp, ", \"hd_url\": "); write_escaped(fp, n->hd_url); }
         if (n->column_span != 1) fprintf(fp, ", \"column_span\": %d", n->column_span);
         if (n->row_span != 1)    fprintf(fp, ", \"row_span\": %d", n->row_span);
         if (n->dimmable)       fprintf(fp, ", \"dimmable\": true");

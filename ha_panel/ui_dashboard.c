@@ -1,5 +1,6 @@
 #include "ui_dashboard.h"
 #include "app_fonts.h"
+#include "cam_mgr.h"
 #include "card_common.h"
 #include "dash_cfg.h"
 #include "ha_api.h"
@@ -38,6 +39,12 @@ static int g_cards_rt_cnt = 0;
 #define MAX_PANEL_CTXS 128
 static panel_ctx_t g_panel_ctxs[MAX_PANEL_CTXS];
 static int g_panel_ctx_cnt = 0;
+static lv_obj_t *g_page_tvs[DASH_MAX_PAGES];
+static int g_build_page_idx = 0;
+static int g_build_subpage_idx = 0;
+
+card_rt_t *ui_dashboard_get_rt_cards(void) { return g_cards_rt; }
+int ui_dashboard_get_rt_count(void) { return g_cards_rt_cnt; }
 
 static void select_primary_tab(int idx) {
     g_active_tab = idx;
@@ -53,9 +60,20 @@ static void select_primary_tab(int idx) {
     if (idx == -1) {
         lv_obj_remove_flag(g_settings_page, LV_OBJ_FLAG_HIDDEN);
         lv_obj_set_style_bg_color(g_settings_btn, lv_color_hex(0x2563EB), 0);
+        cam_mgr_set_active_subpage(-1, 0);
     } else {
         lv_obj_add_flag(g_settings_page, LV_OBJ_FLAG_HIDDEN);
         lv_obj_set_style_bg_color(g_settings_btn, lv_color_hex(0x151922), 0);
+        int sp = (idx >= 0 && idx < DASH_MAX_PAGES && g_page_tvs[idx]) ?
+                 (int)lv_tabview_get_tab_active(g_page_tvs[idx]) : 0;
+        cam_mgr_set_active_subpage(idx, sp);
+    }
+}
+
+static void subpage_tab_cb(lv_event_t *e) {
+    int page_idx = (int)(intptr_t)lv_event_get_user_data(e);
+    if (page_idx == g_active_tab && g_page_tvs[page_idx]) {
+        cam_mgr_set_active_subpage(page_idx, (int)lv_tabview_get_tab_active(g_page_tvs[page_idx]));
     }
 }
 
@@ -86,6 +104,8 @@ static void card_click_cb(lv_event_t *e) {
         ha_api_request_refresh();
     } else if (strcmp(rt->node->type, "climate") == 0) {
         card_climate_click(rt);
+    } else if (strcmp(rt->node->type, "camera") == 0) {
+        card_camera_click(rt);
     } else {
         card_switch_click(rt);
     }
@@ -235,6 +255,8 @@ static void render_items(lv_obj_t *parent_lv, int area_w, int area_h, int y_off,
             rt->parent_panel = parent_panel;
             rt->parent_sp = parent_sp;
             rt->item_idx = k;
+            rt->page_idx = g_build_page_idx;
+            rt->subpage_idx = g_build_subpage_idx;
             rt->pw = pw;
             rt->ph = ph;
             rt->card_obj = card;
@@ -249,6 +271,8 @@ static void render_items(lv_obj_t *parent_lv, int area_w, int area_h, int y_off,
                 card_cover_build(rt);
             } else if (strcmp(n->type, "vacuum") == 0) {
                 card_vacuum_build(rt);
+            } else if (strcmp(n->type, "camera") == 0) {
+                card_camera_build(rt);
             } else {
                 card_switch_build(rt, rt_idx);
             }
@@ -260,16 +284,18 @@ void ui_dashboard_rebuild(void) {
     for (int i = 0; i < DASH_MAX_PAGES; i++) {
         if (g_nav_btns[i]) { lv_obj_delete(g_nav_btns[i]); g_nav_btns[i] = NULL; }
         if (g_pages[i])    { lv_obj_delete(g_pages[i]);    g_pages[i] = NULL; }
+        g_page_tvs[i] = NULL;
     }
     g_cards_rt_cnt = 0;
     g_panel_ctx_cnt = 0;
 
+    int nav_h = (g_dash.page_count > 6) ? 62 : 72;
     for (int i = 0; i < g_dash.page_count; i++) {
         dash_page_t *pg = &g_dash.pages[i];
 
         lv_obj_t *btn = lv_button_create(g_sidebar);
-        lv_obj_set_pos(btn, 0, i * 76);
-        lv_obj_set_size(btn, SIDEBAR_W, 72);
+        lv_obj_set_pos(btn, 0, i * (nav_h + 4));
+        lv_obj_set_size(btn, SIDEBAR_W, nav_h);
         lv_obj_set_style_radius(btn, 0, 0);
         lv_obj_remove_flag(btn, LV_OBJ_FLAG_PRESS_LOCK);
         lv_obj_add_event_cb(btn, nav_btn_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
@@ -292,10 +318,12 @@ void ui_dashboard_rebuild(void) {
 
         bool hide_tab_bar = (pg->subpage_count == 1 && pg->subpages[0].title[0] == '\0');
         lv_obj_t *tv = lv_tabview_create(page);
+        g_page_tvs[i] = tv;
         lv_tabview_set_tab_bar_size(tv, hide_tab_bar ? 0 : 48);
         lv_obj_set_size(tv, CONTENT_W, 600);
         lv_obj_set_style_bg_opa(tv, LV_OPA_TRANSP, 0);
         lv_obj_set_style_text_font(lv_tabview_get_tab_bar(tv), g_font_cjk_16, 0);
+        lv_obj_add_event_cb(tv, subpage_tab_cb, LV_EVENT_VALUE_CHANGED, (void *)(intptr_t)i);
 
         for (int j = 0; j < pg->subpage_count; j++) {
             dash_subpage_t *sp = &pg->subpages[j];
@@ -303,6 +331,8 @@ void ui_dashboard_rebuild(void) {
             lv_obj_set_style_pad_all(tab, 12, 0);
             lv_obj_remove_flag(tab, LV_OBJ_FLAG_SCROLLABLE);
 
+            g_build_page_idx = i;
+            g_build_subpage_idx = j;
             render_items(tab, 928, hide_tab_bar ? 576 : 528, 0, OUTER_GAP,
                          g_dash.grid_columns, g_dash.grid_rows,
                          sp->items, sp->item_count, NULL, sp);
@@ -350,7 +380,7 @@ void ui_dashboard_refresh_states(void) {
             card_cover_update(rt);
         } else if (strcmp(rt->node->type, "vacuum") == 0) {
             card_vacuum_update(rt);
-        } else {
+        } else if (strcmp(rt->node->type, "camera") != 0) {
             card_switch_update(rt);
         }
     }

@@ -4,6 +4,7 @@ build_dropbear/
 .deps/
 ha_panel/build/
 ha_panel/ha_panel
+ha_panel/vdec_helper
 __pycache__/
 *.pyc
 *.pyo

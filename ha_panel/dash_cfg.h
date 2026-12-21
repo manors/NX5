@@ -8,14 +8,15 @@
 #define DASH_GRID_COLS 12
 #define DASH_GRID_ROWS 8
 
-#define DASH_MAX_PAGES    5
+#define DASH_MAX_PAGES    8
 #define DASH_MAX_SUBPAGES 8
 
 typedef struct dash_node {
     char type[16];      /* "panel", "light", "switch", "button", "sensor" */
     char title[48];
     char icon[48];      /* e.g. "mdi:ceiling-light" */
-    char entity_id[80];
+    char entity_id[160];
+    char hd_url[160];       /* Optional HD RTSP URL for camera */
     int column_span;
     int row_span;
     bool dimmable;
