@@ -153,6 +153,9 @@ static int (*fn_FY_MPI_VDEC_GetImage)(int chn, void *frame, int timeout_ms);
 static int (*fn_FY_MPI_VDEC_ReleaseImage)(int chn, const void *frame);
 static void *(*fn_FY_MPI_SYS_Mmap)(uint32_t phy, uint32_t size);
 static int (*fn_FY_MPI_SYS_Munmap)(void *vir, uint32_t size);
+static int (*fn_FY_MPI_SYS_MmzAlloc_Cached)(uint32_t *phy, void **vir, const char *mmb, const char *zone, uint32_t len);
+static int (*fn_FY_MPI_SYS_MmzFree)(uint32_t phy, void *vir);
+static int (*fn_FY_MPI_SYS_MmzFlushCache)(uint32_t phy, void *vir, uint32_t size);
 static uint32_t (*fn_FY_MPI_VB_CreatePool)(uint32_t blk_sz, uint32_t blk_cnt, const char *mmz);
 static int (*fn_FY_MPI_VB_DestroyPool)(uint32_t pool);
 static uint32_t (*fn_FY_MPI_VB_GetBlock)(uint32_t pool, uint32_t blk_sz, const char *mmz);
@@ -214,6 +217,9 @@ static int load_vdec(void) {
     fn_FY_MPI_VDEC_ReleaseImage = dlsym(h, "FY_MPI_VDEC_ReleaseImage");
     fn_FY_MPI_SYS_Mmap = dlsym(h, "FY_MPI_SYS_Mmap");
     fn_FY_MPI_SYS_Munmap = dlsym(h, "FY_MPI_SYS_Munmap");
+    fn_FY_MPI_SYS_MmzAlloc_Cached = dlsym(h, "FY_MPI_SYS_MmzAlloc_Cached");
+    fn_FY_MPI_SYS_MmzFree = dlsym(h, "FY_MPI_SYS_MmzFree");
+    fn_FY_MPI_SYS_MmzFlushCache = dlsym(h, "FY_MPI_SYS_MmzFlushCache");
     fn_FY_MPI_VB_CreatePool = dlsym(h, "FY_MPI_VB_CreatePool");
     fn_FY_MPI_VB_DestroyPool = dlsym(h, "FY_MPI_VB_DestroyPool");
     fn_FY_MPI_VB_GetBlock = dlsym(h, "FY_MPI_VB_GetBlock");
@@ -490,15 +496,22 @@ static void *vdec_out_fn(void *arg) {
                     fn_FY_MPI_VGS_BeginJob && fn_FY_MPI_VGS_EndJob && fn_FY_MPI_VGS_AddScaleTask);
     uint32_t vgs_pool = (uint32_t)-1, vgs_blk = (uint32_t)-1, vgs_phy = 0;
     void *vgs_vir = NULL;
+    bool vgs_mmz_cached = false;
     uint32_t vgs_stride = (uint32_t)((sl->out_w + 15) & ~15);
     uint32_t vgs_sz = vgs_stride * (uint32_t)(sl->out_h + (sl->out_h >> 1));
     if (use_vgs) {
-        vgs_pool = fn_FY_MPI_VB_CreatePool(vgs_sz, 1, NULL);
-        if (vgs_pool != (uint32_t)-1) {
-            vgs_blk = fn_FY_MPI_VB_GetBlock(vgs_pool, vgs_sz, NULL);
-            if (vgs_blk != (uint32_t)-1) {
-                vgs_phy = fn_FY_MPI_VB_Handle2PhysAddr(vgs_blk);
-                vgs_vir = fn_FY_MPI_SYS_Mmap(vgs_phy, vgs_sz);
+        if (fn_FY_MPI_SYS_MmzAlloc_Cached && fn_FY_MPI_SYS_MmzFree &&
+            fn_FY_MPI_SYS_MmzAlloc_Cached(&vgs_phy, &vgs_vir, "vgs_out", NULL, vgs_sz) == 0 &&
+            vgs_vir && vgs_phy) {
+            vgs_mmz_cached = true;
+        } else {
+            vgs_pool = fn_FY_MPI_VB_CreatePool(vgs_sz, 1, NULL);
+            if (vgs_pool != (uint32_t)-1) {
+                vgs_blk = fn_FY_MPI_VB_GetBlock(vgs_pool, vgs_sz, NULL);
+                if (vgs_blk != (uint32_t)-1) {
+                    vgs_phy = fn_FY_MPI_VB_Handle2PhysAddr(vgs_blk);
+                    vgs_vir = fn_FY_MPI_SYS_Mmap(vgs_phy, vgs_sz);
+                }
             }
         }
         if (!vgs_vir || !vgs_phy) {
@@ -536,6 +549,9 @@ static void *vdec_out_fn(void *arg) {
             pthread_mutex_unlock(&g_vgs_mtx);
             fn_FY_MPI_VDEC_ReleaseImage(sl->vdec_chn, fy_frame);
             if (r == 0) {
+                if (vgs_mmz_cached && fn_FY_MPI_SYS_MmzFlushCache) {
+                    fn_FY_MPI_SYS_MmzFlushCache(vgs_phy, vgs_vir, vgs_sz);
+                }
                 const uint8_t *vy = (const uint8_t *)vgs_vir;
                 const uint8_t *vuv = vy + vgs_stride * (uint32_t)sl->out_h;
                 size_t frame_sz = (size_t)hdr->reserved[0];
@@ -553,9 +569,13 @@ static void *vdec_out_fn(void *arg) {
             }
         }
     }
-    if (vgs_vir) fn_FY_MPI_SYS_Munmap(vgs_vir, vgs_sz);
-    if (vgs_blk != (uint32_t)-1) fn_FY_MPI_VB_ReleaseBlock(vgs_blk);
-    if (vgs_pool != (uint32_t)-1) fn_FY_MPI_VB_DestroyPool(vgs_pool);
+    if (vgs_mmz_cached) {
+        if (vgs_vir && vgs_phy) fn_FY_MPI_SYS_MmzFree(vgs_phy, vgs_vir);
+    } else {
+        if (vgs_vir) fn_FY_MPI_SYS_Munmap(vgs_vir, vgs_sz);
+        if (vgs_blk != (uint32_t)-1) fn_FY_MPI_VB_ReleaseBlock(vgs_blk);
+        if (vgs_pool != (uint32_t)-1) fn_FY_MPI_VB_DestroyPool(vgs_pool);
+    }
     return NULL;
 }
 
