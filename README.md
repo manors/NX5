@@ -92,9 +92,7 @@ arm-linux-gnueabi-gcc -O2 -mfpu=neon -mfloat-abi=softfp \
 该脚本会自动完成：
 1. 通过 `scripts/deploy_ssh.sh` 在 `/tmp/dropbear` 拉起临时 Dropbear SSH 服务。
 2. 上传 CA 根证书到 `/data/etc/ca-certificates.crt`（用于 Home Assistant HTTPS 请求）。
-3. 停止原厂 `aciga_*` 进程，上传图标字体 `/data/etc/mdi.ttf`（如存在）与 `ha_panel` 到 `/data/bin/ha_panel` 并立即启动。
-
-> 若需使用摄像头功能，还需将 `vdec_helper` 上传至 `/data/bin/vdec_helper` 并赋予可执行权限（`chmod +x /data/bin/vdec_helper`）。
+3. 停止原厂 `aciga_*` 进程，上传图标字体 `/data/etc/mdi.ttf`（如存在）、`ha_panel` 到 `/data/bin/ha_panel` 与 `vdec_helper` 到 `/data/bin/vdec_helper` 并立即启动。
 
 #### 4.2 持久部署（开机自启）
 NX5 引导脚本 `/etc/init.d/Sinit` 会在启动时检查 `/data/bin/data_app.sh` 是否存在，若存在则执行 `/data/bin/start_app.sh`。
@@ -317,9 +315,7 @@ arm-linux-gnueabi-gcc -O2 -mfpu=neon -mfloat-abi=softfp \
 This script:
 1. Starts a temporary Dropbear SSH server in `/tmp/dropbear` via `scripts/deploy_ssh.sh`.
 2. Uploads `/data/etc/ca-certificates.crt` for HTTPS Home Assistant endpoints.
-3. Stops the stock `aciga_*` processes, uploads `/data/etc/mdi.ttf` (if present) and `/data/bin/ha_panel`, and launches `ha_panel`.
-
-> For camera support, also copy `vdec_helper` to `/data/bin/vdec_helper` and run `chmod +x /data/bin/vdec_helper`.
+3. Stops the stock `aciga_*` processes, uploads `/data/etc/mdi.ttf` (if present), `/data/bin/ha_panel`, and `/data/bin/vdec_helper`, and launches `ha_panel`.
 
 #### 4.2 Persistent Deployment (Autostart)
 The stock `/etc/init.d/Sinit` script automatically executes `/data/bin/start_app.sh` if `/data/bin/data_app.sh` exists.

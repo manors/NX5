@@ -12,6 +12,7 @@ ensure_host_deps() {
         if ! command -v "$_cmd" >/dev/null 2>&1; then
             case "$_cmd" in
                 ssh) _missing_pkgs="$_missing_pkgs openssh-client" ;;
+                arm-linux-gnueabi-gcc) _missing_pkgs="$_missing_pkgs gcc-arm-linux-gnueabi" ;;
                 *)   _missing_pkgs="$_missing_pkgs $_cmd" ;;
             esac
         fi

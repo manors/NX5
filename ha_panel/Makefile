@@ -4,6 +4,9 @@ LVGL_DIR  ?= ../.deps/lvgl-9.2.2
 CC     := $(TOOLCHAIN)/arm-linux-musleabi-gcc
 STRIP  := $(TOOLCHAIN)/arm-linux-musleabi-strip
 
+GLIBC_CC    ?= arm-linux-gnueabi-gcc
+GLIBC_STRIP ?= arm-linux-gnueabi-strip
+
 CFLAGS  := -Os -Wall -Wextra -I. -I$(LVGL_DIR) -DLV_CONF_INCLUDE_SIMPLE
 LDFLAGS := -static -lpthread -lm
 
@@ -31,6 +34,11 @@ build/lvgl/%.o: $(LVGL_DIR)/src/%.c lv_conf.h
 	$(CC) $(CFLAGS) -Wno-unused-parameter -c $< -o $@
 
 clean:
-	rm -rf build $(TARGET)
+	rm -rf build $(TARGET) vdec_helper
 
-.PHONY: all clean
+vdec_helper: vdec_helper.c
+	$(GLIBC_CC) -O2 -mfpu=neon -mfloat-abi=softfp -Wall -Wextra $< -o $@ -ldl -lpthread -lm
+	$(GLIBC_STRIP) $@
+	ls -lh $@
+
+.PHONY: all clean vdec_helper

@@ -38,12 +38,23 @@ if [ ! -d "$LVGL_DIR" ]; then
     tar -xf "$DEPS_DIR/lvgl-$LVGL_VER.tar.gz" -C "$DEPS_DIR"
 fi
 
-echo "[1/3] Building ha_panel..."
+echo "[1/3] Building ha_panel and vdec_helper..."
 make -C "$PANEL_DIR" -j"$(nproc)" \
     TOOLCHAIN="$TOOLCHAIN_DIR/bin" \
     LVGL_DIR="$LVGL_DIR"
 
-echo "[2/3] Stopping stock UI (if running) and deploying ha_panel to $HOST:/data/bin/ha_panel ..."
+if ! command -v arm-linux-gnueabi-gcc >/dev/null 2>&1; then
+    if [ -x "$PANEL_DIR/vdec_helper" ]; then
+        echo "Note: arm-linux-gnueabi-gcc not found; using existing ha_panel/vdec_helper."
+    else
+        ensure_host_deps arm-linux-gnueabi-gcc
+    fi
+fi
+if command -v arm-linux-gnueabi-gcc >/dev/null 2>&1; then
+    make -C "$PANEL_DIR" vdec_helper
+fi
+
+echo "[2/3] Stopping stock UI (if running) and deploying binaries to $HOST:/data/bin/ ..."
 if [ -f "$DEPS_DIR/mdi/mdi.ttf" ]; then
     ssh $SSH_OPTS "root@$HOST" "mkdir -p /data/etc && [ -f /data/etc/mdi.ttf ] || cat > /data/etc/mdi.ttf" < "$DEPS_DIR/mdi/mdi.ttf"
 fi
@@ -54,15 +65,19 @@ ssh $SSH_OPTS "root@$HOST" '
         aciga_calllift aciga_z3gateway aciga_devinfo aciga_broker mgw_bt 2>/dev/null || true
     killall ha_panel 2>/dev/null || true
     sleep 1
-    killall -9 ha_panel 2>/dev/null || true
+    killall -9 ha_panel vdec_helper 2>/dev/null || true
     # Stock aciga_* spawns udhcpc without O_CLOEXEC, leaking /dev/gl_ioctrl fd
     if ls -l /proc/[0-9]*/fd/* 2>/dev/null | grep -q "/dev/gl_ioctrl"; then
         killall udhcpc 2>/dev/null || true
         udhcpc -i wlan0 -b
     fi
     sleep 1
-    mkdir -p /data/bin && cat > /data/bin/ha_panel && chmod 755 /data/bin/ha_panel
+    mkdir -p /data/bin && rm -f /data/bin/ha_panel && cat > /data/bin/ha_panel && chmod 755 /data/bin/ha_panel
 ' < "$PANEL_DIR/ha_panel"
+
+if [ -f "$PANEL_DIR/vdec_helper" ]; then
+    ssh $SSH_OPTS "root@$HOST" "rm -f /data/bin/vdec_helper && cat > /data/bin/vdec_helper && chmod 755 /data/bin/vdec_helper" < "$PANEL_DIR/vdec_helper"
+fi
 
 echo "[3/3] Starting ha_panel on $HOST ..."
 ssh $SSH_OPTS "root@$HOST" "/data/bin/ha_panel </dev/null >/tmp/ha_panel.log 2>&1 & sleep 2; ps | grep ha_panel | grep -v grep"
