@@ -141,8 +141,6 @@ static int (*fn_VDEC_DestroyChn)(int chn);
 static int (*fn_VDEC_StartRecvStream)(int chn);
 static int (*fn_VDEC_StopRecvStream)(int chn);
 static int (*fn_VDEC_SendStream)(int chn, vdec_stream_t *st);
-static int (*fn_VDEC_GetImage)(int chn, vdec_image_t *img);
-static int (*fn_VDEC_ReleaseImage)(int chn, vdec_image_t *img);
 static int (*fn_FY_MPI_VDEC_SetDisplayMode)(int chn, int mode);
 static int (*fn_FY_MPI_VDEC_SendStream)(int chn, const fy_vdec_stream_t *st, int timeout_ms);
 static int (*fn_FY_MPI_VDEC_StopRecvStream)(int chn);
@@ -155,8 +153,6 @@ static int (*fn_FY_MPI_VDEC_GetImage)(int chn, void *frame, int timeout_ms);
 static int (*fn_FY_MPI_VDEC_ReleaseImage)(int chn, const void *frame);
 static void *(*fn_FY_MPI_SYS_Mmap)(uint32_t phy, uint32_t size);
 static int (*fn_FY_MPI_SYS_Munmap)(void *vir, uint32_t size);
-static int (*fn_FY_MPI_SYS_MmzFlushCache)(uint32_t phy, void *vir, uint32_t size);
-static void *(*fn_FY_MPI_SYS_MmapCache)(uint32_t phy, uint32_t size);
 static uint32_t (*fn_FY_MPI_VB_CreatePool)(uint32_t blk_sz, uint32_t blk_cnt, const char *mmz);
 static int (*fn_FY_MPI_VB_DestroyPool)(uint32_t pool);
 static uint32_t (*fn_FY_MPI_VB_GetBlock)(uint32_t pool, uint32_t blk_sz, const char *mmz);
@@ -206,8 +202,6 @@ static int load_vdec(void) {
     fn_VDEC_StartRecvStream = dlsym(h, "VDEC_StartRecvStream");
     fn_VDEC_StopRecvStream = dlsym(h, "VDEC_StopRecvStream");
     fn_VDEC_SendStream = dlsym(h, "VDEC_SendStream");
-    fn_VDEC_GetImage = dlsym(h, "VDEC_GetImage");
-    fn_VDEC_ReleaseImage = dlsym(h, "VDEC_ReleaseImage");
     fn_FY_MPI_VDEC_SetDisplayMode = dlsym(h, "FY_MPI_VDEC_SetDisplayMode");
     fn_FY_MPI_VDEC_SendStream = dlsym(h, "FY_MPI_VDEC_SendStream");
     fn_FY_MPI_VDEC_StopRecvStream = dlsym(h, "FY_MPI_VDEC_StopRecvStream");
@@ -220,8 +214,6 @@ static int load_vdec(void) {
     fn_FY_MPI_VDEC_ReleaseImage = dlsym(h, "FY_MPI_VDEC_ReleaseImage");
     fn_FY_MPI_SYS_Mmap = dlsym(h, "FY_MPI_SYS_Mmap");
     fn_FY_MPI_SYS_Munmap = dlsym(h, "FY_MPI_SYS_Munmap");
-    fn_FY_MPI_SYS_MmapCache = dlsym(h, "FY_MPI_SYS_MmapCache");
-    fn_FY_MPI_SYS_MmzFlushCache = dlsym(h, "FY_MPI_SYS_MmzFlushCache");
     fn_FY_MPI_VB_CreatePool = dlsym(h, "FY_MPI_VB_CreatePool");
     fn_FY_MPI_VB_DestroyPool = dlsym(h, "FY_MPI_VB_DestroyPool");
     fn_FY_MPI_VB_GetBlock = dlsym(h, "FY_MPI_VB_GetBlock");
@@ -231,7 +223,7 @@ static int load_vdec(void) {
     fn_FY_MPI_VGS_EndJob = dlsym(h, "FY_MPI_VGS_EndJob");
     fn_FY_MPI_VGS_CancelJob = dlsym(h, "FY_MPI_VGS_CancelJob");
     fn_FY_MPI_VGS_AddScaleTask = dlsym(h, "FY_MPI_VGS_AddScaleTask");
-    return (fn_VDEC_Init && fn_VDEC_CreateChn && fn_VDEC_SendStream && fn_VDEC_GetImage) ? 0 : -1;
+    return (fn_VDEC_Init && fn_VDEC_CreateChn && fn_VDEC_SendStream && fn_FY_MPI_VDEC_GetImage) ? 0 : -1;
 }
 
 /* ==================== URL & RTSP Helpers ==================== */
