@@ -10,19 +10,22 @@ void card_camera_build(card_rt_t *rt) {
     lv_obj_set_style_clip_corner(card, true, 0);
     lv_obj_set_style_bg_color(card, lv_color_hex(0x0B0F17), 0);
 
-    /* Fit 16:9 video cleanly inside card */
     int vw = rt->pw;
-    int vh = (vw * 9) / 16;
-    if (vh > rt->ph) {
-        vh = rt->ph;
-        vw = (vh * 16) / 9;
+    int vh = rt->ph;
+    if (rt->node && rt->node->keep_aspect) {
+        vh = (vw * 9) / 16;
+        if (vh > rt->ph) {
+            vh = rt->ph;
+            vw = (vh * 16) / 9;
+        }
     }
-    rt->cam_w = vw & ~1;
-    rt->cam_h = vh & ~1;
+    rt->cam_w = (vw + 15) & ~15;
+    rt->cam_h = (vh + 3) & ~3;
 
     rt->cam_img = lv_image_create(card);
-    lv_obj_set_size(rt->cam_img, rt->cam_w, rt->cam_h);
+    lv_obj_set_size(rt->cam_img, vw, vh);
     lv_obj_center(rt->cam_img);
+    lv_image_set_inner_align(rt->cam_img, LV_IMAGE_ALIGN_CENTER);
     lv_obj_remove_flag(rt->cam_img, LV_OBJ_FLAG_CLICKABLE);
 }
 

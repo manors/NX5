@@ -222,7 +222,9 @@ static void render_items(lv_obj_t *parent_lv, int area_w, int area_h, int y_off,
                 hdr_h = 28;
             }
 
-            render_items(panel_obj, pw - 2 * pad, ph - 2 * pad - hdr_h, hdr_h, INNER_GAP,
+            int child_gap = (n->gap >= 0) ? n->gap :
+                ((n->item_count > 0 && strcmp(n->items[0]->type, "camera") == 0) ? 1 : INNER_GAP);
+            render_items(panel_obj, pw - 2 * pad, ph - 2 * pad - hdr_h, hdr_h, child_gap,
                          n->grid_columns, n->grid_rows, n->items, n->item_count,
                          n, parent_sp);
 
@@ -241,10 +243,12 @@ static void render_items(lv_obj_t *parent_lv, int area_w, int area_h, int y_off,
             lv_obj_set_pos(card, px, py);
             lv_obj_set_size(card, pw, ph);
             lv_obj_set_style_bg_color(card, lv_color_hex(0x1D232F), 0);
+            bool is_cam = (strcmp(n->type, "camera") == 0);
+            int rad = (n->radius >= 0) ? n->radius : (is_cam ? 0 : 8);
             lv_obj_set_style_border_color(card, lv_color_hex(g_edit_mode ? 0xF59E0B : 0x2A3242), 0);
-            lv_obj_set_style_border_width(card, g_edit_mode ? 2 : 1, 0);
-            lv_obj_set_style_radius(card, 8, 0);
-            lv_obj_set_style_pad_all(card, 8, 0);
+            lv_obj_set_style_border_width(card, g_edit_mode ? 2 : (is_cam ? 0 : 1), 0);
+            lv_obj_set_style_radius(card, rad, 0);
+            lv_obj_set_style_pad_all(card, is_cam ? 0 : 8, 0);
             lv_obj_remove_flag(card, LV_OBJ_FLAG_SCROLLABLE);
             lv_obj_remove_flag(card, LV_OBJ_FLAG_PRESS_LOCK);
 

@@ -20,6 +20,9 @@ typedef struct dash_node {
     int column_span;
     int row_span;
     bool dimmable;
+    int gap;                /* -1 = auto (1 for camera panel, INNER_GAP otherwise) */
+    int radius;             /* -1 = auto (0 for camera card, 8 otherwise) */
+    bool keep_aspect;       /* camera: false = stretch to fill, true = 16:9 */
     char title_color[16];   /* e.g. "#9CA3AF", empty = default */
     char value_color[16];   /* e.g. "#10B981", empty = default */
     char chart_color[16];   /* e.g. "#10B981", empty = default */

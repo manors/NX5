@@ -15,6 +15,9 @@ dash_node_t *dash_node_create(const char *type) {
     snprintf(n->type, sizeof(n->type), "%s", type ? type : "switch");
     n->column_span = 1;
     n->row_span = 1;
+    n->gap = -1;
+    n->radius = -1;
+    n->keep_aspect = false;
     if (strcmp(n->type, "panel") == 0) {
         n->grid_columns = 2;
         n->grid_rows = 8;
@@ -225,6 +228,9 @@ static const char *parse_node(const char *p, dash_node_t **out_node, const char 
         else if (strcmp(key, "hd_url") == 0)    p = parse_str(p, n->hd_url, sizeof(n->hd_url));
         else if (strcmp(key, "column_span") == 0) p = parse_int(p, &n->column_span);
         else if (strcmp(key, "row_span") == 0)    p = parse_int(p, &n->row_span);
+        else if (strcmp(key, "gap") == 0)         p = parse_int(p, &n->gap);
+        else if (strcmp(key, "radius") == 0)      p = parse_int(p, &n->radius);
+        else if (strcmp(key, "keep_aspect") == 0) p = parse_bool(p, &n->keep_aspect);
         else if (strcmp(key, "dimmable") == 0)  p = parse_bool(p, &n->dimmable);
         else if (strcmp(key, "title_color") == 0) p = parse_str(p, n->title_color, sizeof(n->title_color));
         else if (strcmp(key, "value_color") == 0) p = parse_str(p, n->value_color, sizeof(n->value_color));
@@ -484,6 +490,7 @@ static void write_node(FILE *fp, const dash_node_t *n, int depth, bool comma) {
         write_escaped(fp, n->title);
         fprintf(fp, ", \"column_span\": %d, \"row_span\": %d, \"grid_columns\": %d, \"grid_rows\": %d",
                 n->column_span, n->row_span, n->grid_columns, n->grid_rows);
+        if (n->gap >= 0)          fprintf(fp, ", \"gap\": %d", n->gap);
         if (!n->show_background) fprintf(fp, ", \"show_background\": false");
         if (!n->show_border)     fprintf(fp, ", \"show_border\": false");
         fprintf(fp, ",\n");
@@ -508,6 +515,8 @@ static void write_node(FILE *fp, const dash_node_t *n, int depth, bool comma) {
         if (n->hd_url[0]) { fprintf(fp, ", \"hd_url\": "); write_escaped(fp, n->hd_url); }
         if (n->column_span != 1) fprintf(fp, ", \"column_span\": %d", n->column_span);
         if (n->row_span != 1)    fprintf(fp, ", \"row_span\": %d", n->row_span);
+        if (n->radius >= 0)      fprintf(fp, ", \"radius\": %d", n->radius);
+        if (n->keep_aspect)      fprintf(fp, ", \"keep_aspect\": true");
         if (n->dimmable)       fprintf(fp, ", \"dimmable\": true");
         if (n->title_color[0]) { fprintf(fp, ", \"title_color\": "); write_escaped(fp, n->title_color); }
         if (n->value_color[0]) { fprintf(fp, ", \"value_color\": "); write_escaped(fp, n->value_color); }

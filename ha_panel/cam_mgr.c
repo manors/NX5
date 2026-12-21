@@ -111,11 +111,11 @@ static void apply_subpage_streams(void) {
         memset(cs, 0, sizeof(*cs));
         cs->rt_idx = i;
         snprintf(cs->url, sizeof(cs->url), "%s", rt->node->entity_id);
-        cs->out_w = (rt->cam_w >= 64) ? rt->cam_w : 300;
+        cs->out_w = (rt->cam_w >= 64) ? rt->cam_w : 304;
         cs->out_h = (rt->cam_h >= 64) ? rt->cam_h : 168;
         /* Align dimensions for VGS hardware scaler (w multiple of 16, h multiple of 4) */
-        cs->out_w &= ~15;
-        cs->out_h &= ~3;
+        cs->out_w = (cs->out_w + 15) & ~15;
+        cs->out_h = (cs->out_h + 3) & ~3;
 
         char shm_path[64];
         snprintf(shm_path, sizeof(shm_path), "/tmp/cam_%d.shm", slot);
