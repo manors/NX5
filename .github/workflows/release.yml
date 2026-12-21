@@ -22,7 +22,7 @@ jobs:
       - name: Install host dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y curl tar make file gcc-arm-linux-gnueabi binutils-arm-linux-gnueabi
+          sudo apt-get install -y curl tar make file
 
       - name: Cache toolchain and LVGL
         id: cache-deps
@@ -46,7 +46,7 @@ jobs:
             rm -f .deps/lvgl-9.2.2.tar.gz
           fi
 
-      - name: Build ha_panel, vdec_helper, and dropbearmulti
+      - name: Build ha_panel and dropbearmulti
         run: |
           GCC_BIN="$(find "$PWD/.deps" -type f -name 'arm-*-linux-musleabi-gcc' | head -n1)"
           STRIP_BIN="${GCC_BIN%-gcc}-strip"
@@ -54,7 +54,6 @@ jobs:
             CC="$GCC_BIN" \
             STRIP="$STRIP_BIN" \
             LVGL_DIR="$PWD/.deps/lvgl-9.2.2"
-          make -C ha_panel vdec_helper
 
           if [ ! -x .deps/dropbearmulti ]; then
             DROPBEAR_VER="2024.85"
@@ -73,6 +72,18 @@ jobs:
           fi
           mkdir -p out
           cp -f .deps/dropbearmulti out/dropbearmulti
+
+      - name: Build vdec_helper (GLIBC <= 2.18 compatible)
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work/ha_panel ubuntu:18.04 bash -c '
+            set -e
+            apt-get update
+            apt-get install -y --no-install-recommends make gcc-arm-linux-gnueabi binutils-arm-linux-gnueabi
+            make vdec_helper
+            echo "Required GLIBC versions:"
+            readelf -V vdec_helper | grep -oE "GLIBC_2\.[0-9]+" | sort -u
+            readelf -V vdec_helper | grep -oE "GLIBC_2\.[0-9]+" | awk -F. "\$2 > 18 {print \"ERROR: requires \" \$0; exit 1}"
+          '
           file ha_panel/ha_panel ha_panel/vdec_helper out/dropbearmulti
 
       - name: Package release artifacts
