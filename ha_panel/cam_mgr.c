@@ -95,6 +95,9 @@ static void unmap_all_slots(void) {
             munmap(g_cam_slots[i].shm, g_cam_slots[i].shm_sz);
         }
         g_cam_slots[i].shm = NULL;
+        char shm_path[64];
+        snprintf(shm_path, sizeof(shm_path), "/tmp/cam_%d.shm", i);
+        unlink(shm_path);
     }
     g_cam_slot_cnt = 0;
 }
@@ -146,6 +149,7 @@ void cam_mgr_deinit(void) {
         munmap(g_fs_shm, g_fs_shm_sz);
         g_fs_shm = NULL;
     }
+    unlink("/tmp/cam_fs.shm");
     if (g_vdec_in >= 0) { close(g_vdec_in); g_vdec_in = -1; }
     if (g_vdec_pid > 0) {
         kill(g_vdec_pid, SIGTERM);
@@ -181,6 +185,7 @@ static void fs_close_cb(lv_event_t *e) {
         munmap(g_fs_shm, g_fs_shm_sz);
         g_fs_shm = NULL;
     }
+    unlink("/tmp/cam_fs.shm");
     if (g_fs_modal) {
         lv_obj_add_flag(g_fs_modal, LV_OBJ_FLAG_HIDDEN);
         lv_obj_delete_async(g_fs_modal);
