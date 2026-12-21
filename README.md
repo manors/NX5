@@ -116,6 +116,8 @@ NX5 引导脚本 `/etc/init.d/Sinit` 会在启动时检查 `/data/bin/data_app.s
    - 同时持久化 Dropbear SSH、网卡 MAC 初始化、Wi-Fi/ETH 自动连接及 `/data/bin/ha_panel` 开机自启。
 3. **恢复原厂 UI**：在同一界面点击 **Restore Default UI**（删除上述钩子文件）并重启设备，即可无缝回到原厂界面。
 
+> **注意（`/root` 目录非持久化）**：为避免交互式命令历史（`.ash_history`）频繁写入 Flash，开机脚本会将 `/tmp/root_home`（内存盘）挂载到 `/root`。因此运行期直接写入 `/root` 的文件（如新执行 `ssh-copy-id` 添加的公钥）在重启后会丢失；如需持久化新添加的 SSH 公钥，请在执行 `ssh-copy-id` 后于屏幕再次点击 **Persistent Install**（会自动将其合并保存至 `/data/root/.ssh/authorized_keys`），或直接编辑 `/data/root/.ssh/authorized_keys`。
+
 ---
 
 ### 5. 配置文件格式
@@ -348,6 +350,8 @@ The stock `/etc/init.d/Sinit` script automatically executes `/data/bin/start_app
 1. On the NX5 screen, navigate to **Settings -> System**.
 2. Tap **Persistent Install**: creates `/data/productionTest`, `/data/bin/data_app.sh`, and `/data/bin/start_app.sh` to persist Dropbear SSH, MAC/network initialization, and `ha_panel` autostart.
 3. To revert to the factory UI, tap **Restore Default UI** on the same screen and reboot.
+
+> **Note (`/root` is non-persistent)**: To avoid wearing Flash with interactive shell history (`.ash_history`), the startup hook bind-mounts `/tmp/root_home` (`tmpfs`) onto `/root`. Files written to `/root` at runtime (e.g., new keys added via `ssh-copy-id`) will not survive a reboot unless you tap **Persistent Install** again on the screen (which merges them into `/data/root/.ssh/authorized_keys`) or edit `/data/root/.ssh/authorized_keys` directly.
 
 ---
 
