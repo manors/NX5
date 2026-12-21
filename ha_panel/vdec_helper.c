@@ -23,7 +23,7 @@
 #include <arm_neon.h>
 #endif
 
-#define MAX_SLOTS 8
+#define MAX_SLOTS 16
 static pthread_mutex_t g_vdec_mtx = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t g_vgs_mtx = PTHREAD_MUTEX_INITIALIZER;
 
@@ -611,36 +611,31 @@ static void *rtsp_rx_fn(void *arg) {
         sess[i] = 0;
     }
 
-    bool is_hd = (sl->out_w > 1000);
-    vdec_attr_t attr = {
-        (uint32_t)codec, 0,
-        is_hd ? 1920U : 768U,
-        is_hd ? 1080U : 576U,
-        4,
-        is_hd ? 524288U : 262144U
-    };
+    int slot_idx = (int)(sl - g_slots);
+    int active_cnt = 0;
+    for (int i = 0; i < MAX_SLOTS; i++) if (g_slots[i].active) active_cnt++;
+    int vb_cnt = (active_cnt <= 4) ? 5 : (active_cnt <= 8 ? 3 : 2);
+    uint32_t pic_w = 768U;
+    uint32_t pic_h = 576U;
+    uint32_t buf_sz = (active_cnt > 8) ? 131072U : 262144U;
     pthread_mutex_lock(&g_vdec_mtx);
-    sl->vdec_chn = fn_VDEC_CreateChn(&attr);
-    fprintf(stderr, "vdec_helper: VDEC_CreateChn(%ux%u, buf=%u, vb=%u, codec=%u) -> %d\n",
-            attr.width, attr.height, attr.buf_size, attr.vb_cnt, attr.codec, sl->vdec_chn);
-    if (sl->vdec_chn >= 0) {
-        if (fn_FY_MPI_VDEC_SetChnVBCnt && fn_FY_MPI_VDEC_CreateChn &&
-            fn_FY_MPI_VDEC_DestroyChn && fn_FY_MPI_VDEC_StartRecvStream) {
-            if (fn_FY_MPI_VDEC_StopRecvStream) fn_FY_MPI_VDEC_StopRecvStream(sl->vdec_chn);
-            fn_FY_MPI_VDEC_DestroyChn(sl->vdec_chn);
-            int vb_ret = fn_FY_MPI_VDEC_SetChnVBCnt(sl->vdec_chn, 5);
-            uint32_t mpi_attr[8] = {
-                (codec == 3) ? 265U : 96U,
-                attr.buf_size, 5U, attr.width, attr.height, 2U, 1U, 0U
-            };
-            int cr = fn_FY_MPI_VDEC_CreateChn(sl->vdec_chn, mpi_attr);
-            int sr = fn_FY_MPI_VDEC_StartRecvStream(sl->vdec_chn);
-            if (fn_FY_MPI_VDEC_SetDisplayMode) fn_FY_MPI_VDEC_SetDisplayMode(sl->vdec_chn, 1);
-            fprintf(stderr, "vdec_helper: chn=%d VB=4 -> vb=%d cr=%d sr=%d\n",
-                    sl->vdec_chn, vb_ret, cr, sr);
-        } else {
-            fn_VDEC_StartRecvStream(sl->vdec_chn);
-        }
+    if (fn_FY_MPI_VDEC_SetChnVBCnt && fn_FY_MPI_VDEC_CreateChn &&
+        fn_FY_MPI_VDEC_DestroyChn && fn_FY_MPI_VDEC_StartRecvStream) {
+        int vb_ret = fn_FY_MPI_VDEC_SetChnVBCnt(slot_idx, vb_cnt);
+        uint32_t mpi_attr[8] = {
+            (codec == 3) ? 265U : 96U,
+            buf_sz, 5U, pic_w, pic_h, 2U, 1U, 0U
+        };
+        int cr = fn_FY_MPI_VDEC_CreateChn(slot_idx, mpi_attr);
+        int sr = (cr == 0) ? fn_FY_MPI_VDEC_StartRecvStream(slot_idx) : -1;
+        if (cr == 0 && fn_FY_MPI_VDEC_SetDisplayMode) fn_FY_MPI_VDEC_SetDisplayMode(slot_idx, 1);
+        sl->vdec_chn = (cr == 0 && sr == 0) ? slot_idx : -1;
+        fprintf(stderr, "vdec_helper: chn=%d %ux%u VB=%d -> vb=%d cr=%#x sr=%#x\n",
+                slot_idx, pic_w, pic_h, vb_cnt, vb_ret, cr, sr);
+    } else {
+        vdec_attr_t attr = {(uint32_t)codec, 0, pic_w, pic_h, (uint32_t)vb_cnt, buf_sz};
+        sl->vdec_chn = fn_VDEC_CreateChn(&attr);
+        if (sl->vdec_chn >= 0) fn_VDEC_StartRecvStream(sl->vdec_chn);
     }
     pthread_mutex_unlock(&g_vdec_mtx);
     if (sl->vdec_chn < 0) { close(fd); sl->sock_fd = -1; return NULL; }
@@ -787,7 +782,8 @@ static void *rtsp_rx_fn(void *arg) {
     if (fn_FY_MPI_VDEC_StopRecvStream) fn_FY_MPI_VDEC_StopRecvStream(sl->vdec_chn);
     else fn_VDEC_StopRecvStream(sl->vdec_chn);
     if (fn_FY_MPI_VDEC_ResetChn) fn_FY_MPI_VDEC_ResetChn(sl->vdec_chn);
-    fn_VDEC_DestroyChn(sl->vdec_chn);
+    if (fn_FY_MPI_VDEC_DestroyChn) fn_FY_MPI_VDEC_DestroyChn(sl->vdec_chn);
+    else fn_VDEC_DestroyChn(sl->vdec_chn);
     pthread_mutex_unlock(&g_vdec_mtx);
     fprintf(stderr, "vdec_helper: chn=%d destroyed\n", sl->vdec_chn);
     sl->vdec_chn = -1;

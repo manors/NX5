@@ -5,7 +5,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define CAM_MAX_SLOTS 8
+#define CAM_MAX_SLOTS 16
 
 typedef struct {
     uint32_t magic;
