@@ -169,6 +169,7 @@ cmds = [
     "[ -f /tmp/dropbear/etc/dropbear_ed25519_host_key ] || /tmp/dropbear/dropbearkey -t ed25519 -f /tmp/dropbear/etc/dropbear_ed25519_host_key",
     "[ -f /tmp/dropbear/etc/dropbear_rsa_host_key ] || /tmp/dropbear/dropbearkey -t rsa -f /tmp/dropbear/etc/dropbear_rsa_host_key",
     "mount | grep -q ' /root ' || mount --bind /tmp/root_home /root",
+    "printf 'NOTICE: /root is mounted on tmpfs (/tmp/root_home) and is NOT persistent.\\nFor permanent changes, edit /data/root/ directly.\\n' > /tmp/root_home/README_NOT_PERSISTENT.txt",
     "rm -f /nohup.out && ln -sf /tmp/nohup.out /nohup.out",
     "rm -rf /etc/dropbear && ln -sf /tmp/dropbear/etc /etc/dropbear",
     "printf '#!/bin/sh\n/tmp/dropbear/dropbear -p 22 -r /tmp/dropbear/etc/dropbear_ed25519_host_key -r /tmp/dropbear/etc/dropbear_rsa_host_key -P /tmp/dropbear.pid\n' > /tmp/dropbear/start_dropbear.sh && chmod 755 /tmp/dropbear/start_dropbear.sh",

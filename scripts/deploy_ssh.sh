@@ -69,6 +69,7 @@ fi
 
 CMDS=(
     "mkdir -p /tmp/dropbear/etc /tmp/root_home/.ssh && chmod 700 /tmp/root_home /tmp/root_home/.ssh"
+    "printf 'NOTICE: /root is mounted on tmpfs (/tmp/root_home) and is NOT persistent.\nFor permanent changes, edit /data/root/ directly.\n' > /tmp/root_home/README_NOT_PERSISTENT.txt"
     "for app in dropbear dbclient dropbearkey dropbearconvert scp; do ln -sf /tmp/dropbear/dropbearmulti /tmp/dropbear/\$app; done"
     "[ -f /tmp/dropbear/etc/dropbear_ed25519_host_key ] || /tmp/dropbear/dropbearkey -t ed25519 -f /tmp/dropbear/etc/dropbear_ed25519_host_key"
     "[ -f /tmp/dropbear/etc/dropbear_rsa_host_key ] || /tmp/dropbear/dropbearkey -t rsa -f /tmp/dropbear/etc/dropbear_rsa_host_key"

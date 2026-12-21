@@ -115,7 +115,7 @@
 ### 5. 自定义扩展启动钩子 (`/data/bin/start_app.sh`)
 
 利用 `Sinit` 中对 `/data/bin/data_app.sh` 的检测逻辑，通过部署 `/data/bin/start_app.sh` 实现开机自启：
-1. 将可写目录 `/data/root` bind 挂载到 `/root`（或 `/tmp/root_home`），使 SSH 公钥持久化。
+1. 将 `/data/root/` 完整复制到内存盘 `/tmp/root_home/` 并 bind 挂载到 `/root`（同时生成 `README_NOT_PERSISTENT.txt` 提示），使 `/data/root/` 下的任意自定义配置（如 `.ssh/authorized_keys`、`.profile` 等）开机自动生效，同时避免运行期读写磨损 Flash。
 2. 将 `/nohup.out` 软链接至 `/tmp/nohup.out`，将 `/etc/dropbear` 软链接至 `/data/dropbear/etc`，避免占满 `/` 内存盘。
 3. 启动 `/data/dropbear/start_dropbear.sh`（Dropbear SSH 服务，端口 `22`）。
 4. 从 `/dev/mtd7` 读取出厂 MAC 地址初始化 `eth0` 与 `wlan0`，启动 `wpa_supplicant` 与 `udhcpc`。
@@ -220,7 +220,7 @@ Power-on -> SPL (mtd0) -> U-Boot (mtd1)
 ### 5. Custom Startup Hook (`/data/bin/start_app.sh`)
 
 Leveraging `Sinit`'s `/data/bin/data_app.sh` check, persistent deployments use `/data/bin/start_app.sh` to:
-1. Persist SSH `authorized_keys` via `/tmp/root_home` bind-mounted to `/root` and symlink `/etc/dropbear` -> `/data/dropbear/etc`.
+1. Copies `/data/root/` into `/tmp/root_home/` (`tmpfs`) and bind-mounts it onto `/root` (alongside `README_NOT_PERSISTENT.txt`), making custom `/data/root/` files and SSH `authorized_keys` take effect on boot while keeping runtime writes in RAM; symlinks `/etc/dropbear` -> `/data/dropbear/etc`.
 2. Start Dropbear SSH (`/data/dropbear/start_dropbear.sh`, port `22`).
 3. Restore factory MAC addresses from `/dev/mtd7` for `eth0` and `wlan0`, and start `wpa_supplicant` + `udhcpc`.
 4. Launch `/data/bin/ha_panel` (while `/data/productionTest` prevents the stock `lingdong_app.sh` and `ota_module`'s `chmod 777 /data/ -R` from running).
