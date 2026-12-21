@@ -46,7 +46,7 @@ jobs:
             rm -f .deps/lvgl-9.2.2.tar.gz
           fi
 
-      - name: Build ha_panel and vdec_helper
+      - name: Build ha_panel, vdec_helper, and dropbearmulti
         run: |
           GCC_BIN="$(find "$PWD/.deps" -type f -name 'arm-*-linux-musleabi-gcc' | head -n1)"
           STRIP_BIN="${GCC_BIN%-gcc}-strip"
@@ -55,7 +55,25 @@ jobs:
             STRIP="$STRIP_BIN" \
             LVGL_DIR="$PWD/.deps/lvgl-9.2.2"
           make -C ha_panel vdec_helper
-          file ha_panel/ha_panel ha_panel/vdec_helper
+
+          if [ ! -x .deps/dropbearmulti ]; then
+            DROPBEAR_VER="2024.85"
+            mkdir -p .deps/dropbear-build
+            curl -fSL -o ".deps/dropbear-build/dropbear-${DROPBEAR_VER}.tar.bz2" \
+              "https://matt.ucc.asn.au/dropbear/releases/dropbear-${DROPBEAR_VER}.tar.bz2"
+            tar -xf ".deps/dropbear-build/dropbear-${DROPBEAR_VER}.tar.bz2" -C .deps/dropbear-build
+            (
+              cd ".deps/dropbear-build/dropbear-${DROPBEAR_VER}"
+              ./configure --host=arm-unknown-linux-musleabi --disable-zlib CC="$GCC_BIN" LDFLAGS="-static" CFLAGS="-Os"
+              make -j"$(nproc)" PROGRAMS="dropbear dbclient dropbearkey dropbearconvert scp" MULTI=1 SCPPROGRESS=1
+              "$STRIP_BIN" dropbearmulti
+              cp -f dropbearmulti "$PWD/../../dropbearmulti"
+            )
+            rm -rf .deps/dropbear-build
+          fi
+          mkdir -p out
+          cp -f .deps/dropbearmulti out/dropbearmulti
+          file ha_panel/ha_panel ha_panel/vdec_helper out/dropbearmulti
 
       - name: Package release artifacts
         run: |
@@ -63,13 +81,14 @@ jobs:
           if [[ "$GITHUB_REF" != refs/tags/* ]]; then
             VERSION="dev-${GITHUB_SHA::7}"
           fi
-          mkdir -p dist/nx5-ha-panel-"$VERSION"
-          cp ha_panel/ha_panel ha_panel/vdec_helper dist/
+          mkdir -p dist/nx5-ha-panel-"$VERSION"/out
+          cp ha_panel/ha_panel ha_panel/vdec_helper out/dropbearmulti dist/
           cp ha_panel/ha_panel ha_panel/vdec_helper dist/nx5-ha-panel-"$VERSION"/
+          cp out/dropbearmulti dist/nx5-ha-panel-"$VERSION"/out/
           cp -r scripts README.md dist/nx5-ha-panel-"$VERSION"/
           tar -czf "dist/nx5-ha-panel-${VERSION}.tar.gz" -C dist "nx5-ha-panel-${VERSION}"
           rm -rf "dist/nx5-ha-panel-${VERSION}"
-          (cd dist && sha256sum ha_panel vdec_helper "nx5-ha-panel-${VERSION}.tar.gz" > SHA256SUMS.txt)
+          (cd dist && sha256sum ha_panel vdec_helper dropbearmulti "nx5-ha-panel-${VERSION}.tar.gz" > SHA256SUMS.txt)
           ls -lh dist/
 
       - name: Upload workflow artifacts
@@ -86,5 +105,6 @@ jobs:
           files: |
             dist/ha_panel
             dist/vdec_helper
+            dist/dropbearmulti
             dist/nx5-ha-panel-*.tar.gz
             dist/SHA256SUMS.txt

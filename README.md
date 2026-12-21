@@ -82,8 +82,8 @@ arm-linux-gnueabi-gcc -O2 -mfpu=neon -mfloat-abi=softfp \
 
 零洞 NX5 原厂系统开启了串口免密 root 及 Telnet 调试（默认密码通常为 `123456`）。
 
-#### 4.1 二进制包免编译安装（推荐，基于 GitHub Releases）
-无需克隆仓库或配置交叉编译环境，直接下载 GitHub Releases 预编译二进制并一键部署到设备（需设备已开启 SSH；若为全新未开启 SSH 的设备，请使用 4.2 节首次安装）：
+#### 4.1 二进制包免编译一键安装（推荐，基于 GitHub Releases）
+无需克隆仓库或配置交叉编译环境，即使是**全新未开启 SSH 的原厂设备**，也可直接通过以下命令一步到位完成 Dropbear SSH 引导、`ha_panel` 与 `vdec_helper` 部署（需原厂 Telnet 可用，默认密码 `123456`）：
 
 ```bash
 # 一键下载最新 Release 二进制并部署到 NX5（将 <NX5_IP> 替换为设备 IP）
@@ -321,8 +321,8 @@ arm-linux-gnueabi-gcc -O2 -mfpu=neon -mfloat-abi=softfp \
 
 ### 4. Temporary Run & Persistent Deployment
 
-#### 4.1 Binary Release Installation (No Build Required, Recommended)
-Deploy pre-built `ha_panel` and `vdec_helper` binaries directly from GitHub Releases without cloning the repo or setting up a cross-compiler (requires SSH enabled on the device; for a fresh stock device without SSH, use Section 4.2):
+#### 4.1 One-Liner Binary Release Installation (No Build Required, Recommended)
+Deploy pre-built `dropbearmulti`, `ha_panel`, and `vdec_helper` directly from GitHub Releases without cloning the repo or setting up a cross-compiler—even on a **fresh stock NX5 without SSH** (via Telnet bootstrap, default password `123456`):
 
 ```bash
 # Download latest release binaries and deploy to NX5

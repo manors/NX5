@@ -1,21 +1,22 @@
 #!/bin/bash
 set -euo pipefail
 
-# Install pre-built ha_panel and vdec_helper binaries from GitHub Releases
-# (or a local directory) onto an NX5 device without compiling locally.
+# Standalone one-liner installer for pre-built NX5 HA Panel binaries
+# (ha_panel + vdec_helper + dropbearmulti) from GitHub Releases.
+# Works even on a fresh stock NX5 device without SSH (uses Telnet bootstrap).
 #
 # Usage:
-#   ./scripts/install_release.sh <target_ip> [version_tag|latest] [telnet_password]
+#   bash -c "$(curl -fsSL https://raw.githubusercontent.com/manors/NX5/main/scripts/install_release.sh)" -- <target_ip> [latest|v0.0.1] [telnet_password]
 #   ./scripts/install_release.sh --from-dir <dir> <target_ip> [telnet_password]
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || pwd)"
 if [ -f "$SCRIPT_DIR/env.sh" ]; then
     . "$SCRIPT_DIR/env.sh"
-    ensure_host_deps curl ssh
+    ensure_host_deps curl ssh python3
 else
     NX5_HOST="${NX5_HOST:-}"
     NX5_TELNET_PASS="${NX5_TELNET_PASS:-123456}"
-    for _cmd in curl ssh; do
+    for _cmd in curl ssh python3; do
         command -v "$_cmd" >/dev/null 2>&1 || { echo "Error: '$_cmd' is required." >&2; exit 1; }
     done
 fi
@@ -26,7 +27,7 @@ if [ "${1:-}" = "--from-dir" ]; then
     shift 2
 fi
 
-HOST="${1:-${NX5_HOST:?Usage: $0 <target_ip> [version_tag|latest] [telnet_password]}}"
+HOST="${1:-${NX5_HOST:?Usage: $0 <target_ip> [latest|v0.0.1] [telnet_password]}}"
 if [ -n "$FROM_DIR" ]; then
     TELNET_PASS="${2:-${NX5_TELNET_PASS:-123456}}"
     TAG="local"
@@ -47,6 +48,7 @@ trap cleanup EXIT
 
 if [ -n "$FROM_DIR" ]; then
     BIN_DIR="$FROM_DIR"
+    BASE_URL=""
 else
     WORK_DIR="$(mktemp -d)"
     BIN_DIR="$WORK_DIR"
@@ -55,7 +57,7 @@ else
     else
         BASE_URL="https://github.com/$REPO/releases/download/$TAG"
     fi
-    echo "[1/4] Downloading release binaries ($TAG) from $REPO..."
+    echo "[1/4] Downloading ha_panel and vdec_helper ($TAG) from $REPO..."
     curl -fSL -o "$BIN_DIR/ha_panel" "$BASE_URL/ha_panel"
     curl -fSL -o "$BIN_DIR/vdec_helper" "$BASE_URL/vdec_helper"
 fi
@@ -64,16 +66,129 @@ fi
 chmod +x "$BIN_DIR/ha_panel"
 [ -f "$BIN_DIR/vdec_helper" ] && chmod +x "$BIN_DIR/vdec_helper"
 
-echo "[2/4] Checking SSH access on $HOST..."
-if ! ssh $SSH_OPTS "root@$HOST" "true" 2>/dev/null; then
-    if [ -x "$SCRIPT_DIR/deploy_ssh.sh" ]; then
-        echo "SSH not active yet, deploying temporary Dropbear SSH via Telnet..."
-        "$SCRIPT_DIR/deploy_ssh.sh" "$HOST" "$TELNET_PASS"
+bootstrap_ssh_via_telnet() {
+    local dropbear_bin=""
+    if [ -f "$BIN_DIR/dropbearmulti" ]; then
+        dropbear_bin="$BIN_DIR/dropbearmulti"
+    elif [ -f "$BIN_DIR/out/dropbearmulti" ]; then
+        dropbear_bin="$BIN_DIR/out/dropbearmulti"
+    elif [ -n "$BASE_URL" ]; then
+        echo "Downloading dropbearmulti ($TAG) from $REPO..."
+        curl -fSL -o "$BIN_DIR/dropbearmulti" "$BASE_URL/dropbearmulti"
+        dropbear_bin="$BIN_DIR/dropbearmulti"
     else
-        echo "Error: SSH is not active on $HOST and local scripts/deploy_ssh.sh was not found." >&2
-        echo "Please clone the repo and run ./scripts/deploy_ssh.sh $HOST first, or enable SSH on the device." >&2
+        echo "Error: dropbearmulti not found in $BIN_DIR" >&2
         exit 1
     fi
+
+    local pubkey_file=""
+    for k in "$HOME/.ssh/id_ed25519.pub" "$HOME/.ssh/id_rsa.pub"; do
+        [ -f "$k" ] && { pubkey_file="$k"; break; }
+    done
+    if [ -z "$pubkey_file" ]; then
+        mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
+        ssh-keygen -t ed25519 -N "" -f "$HOME/.ssh/id_ed25519" >/dev/null
+        pubkey_file="$HOME/.ssh/id_ed25519.pub"
+    fi
+    local pubkey_line
+    pubkey_line="$(tr -d '\r\n' < "$pubkey_file")"
+
+    python3 - "$HOST" "$TELNET_PASS" "$dropbear_bin" "$pubkey_line" << 'PYEOF'
+import gzip, hashlib, os, socket, sys, time
+
+host, password, src_path, pubkey = sys.argv[1:5]
+
+class RawTelnet:
+    def __init__(self, host, port=23, timeout=10):
+        self.sock = socket.create_connection((host, port), timeout=timeout)
+        self.sock.settimeout(timeout)
+        self.buf = bytearray()
+
+    def _read_some(self):
+        data = self.sock.recv(4096)
+        if not data:
+            return False
+        out = bytearray()
+        i = 0
+        while i < len(data):
+            if data[i] == 255 and i + 2 < len(data):  # IAC
+                cmd, opt = data[i + 1], data[i + 2]
+                if cmd in (251, 252):  # WILL/WONT -> DONT
+                    self.sock.sendall(bytes([255, 254, opt]))
+                elif cmd in (253, 254):  # DO/DONT -> WONT
+                    self.sock.sendall(bytes([255, 252, opt]))
+                i += 3
+            else:
+                out.append(data[i])
+                i += 1
+        self.buf.extend(out)
+        return True
+
+    def read_until(self, token, timeout=10):
+        end = time.time() + timeout
+        while time.time() < end:
+            idx = self.buf.find(token)
+            if idx != -1:
+                pos = idx + len(token)
+                res = bytes(self.buf[:pos])
+                del self.buf[:pos]
+                return res
+            self.sock.settimeout(max(0.1, end - time.time()))
+            if not self._read_some():
+                break
+        raise RuntimeError(f"Timeout waiting for {token!r}; got {bytes(self.buf[-200:])!r}")
+
+    def cmd(self, s, timeout=20):
+        self.sock.sendall(s.encode() + b"\n")
+        return self.read_until(b"# ", timeout=timeout).decode(errors="replace")
+
+    def close(self):
+        self.sock.close()
+
+with open(src_path, "rb") as f:
+    raw = f.read()
+expected_md5 = hashlib.md5(raw).hexdigest()
+gz = gzip.compress(raw, compresslevel=9)
+
+tn = RawTelnet(host)
+tn.read_until(b"login:", timeout=8)
+tn.sock.sendall(b"root\r\n")
+tn.read_until(b"Password:", timeout=8)
+tn.sock.sendall(password.encode() + b"\r\n")
+tn.read_until(b"# ", timeout=8)
+
+tmp_gz = f"/tmp/db_{os.getpid()}.gz"
+tn.cmd(f"stty -echo; mkdir -p /tmp/dropbear/etc /tmp/root_home/.ssh; chmod 700 /tmp/root_home /tmp/root_home/.ssh; rm -f {tmp_gz}")
+chunk_size = 128
+for i in range(0, len(gz), chunk_size):
+    escaped = "".join(f"\\x{b:02x}" for b in gz[i : i + chunk_size])
+    tn.cmd(f"printf '{escaped}' >> {tmp_gz}")
+out = tn.cmd(f"gzip -d -c {tmp_gz} > /tmp/dropbear/dropbearmulti && rm -f {tmp_gz} && chmod 755 /tmp/dropbear/dropbearmulti && md5sum /tmp/dropbear/dropbearmulti", timeout=30)
+if expected_md5 not in out:
+    raise RuntimeError(f"MD5 mismatch for dropbearmulti: {out}")
+
+cmds = [
+    "for app in dropbear dbclient dropbearkey dropbearconvert scp; do ln -sf /tmp/dropbear/dropbearmulti /tmp/dropbear/$app; done",
+    "[ -f /tmp/dropbear/etc/dropbear_ed25519_host_key ] || /tmp/dropbear/dropbearkey -t ed25519 -f /tmp/dropbear/etc/dropbear_ed25519_host_key",
+    "[ -f /tmp/dropbear/etc/dropbear_rsa_host_key ] || /tmp/dropbear/dropbearkey -t rsa -f /tmp/dropbear/etc/dropbear_rsa_host_key",
+    "mount | grep -q ' /root ' || mount --bind /tmp/root_home /root",
+    "rm -f /nohup.out && ln -sf /tmp/nohup.out /nohup.out",
+    "rm -rf /etc/dropbear && ln -sf /tmp/dropbear/etc /etc/dropbear",
+    "printf '#!/bin/sh\n/tmp/dropbear/dropbear -p 22 -r /tmp/dropbear/etc/dropbear_ed25519_host_key -r /tmp/dropbear/etc/dropbear_rsa_host_key -P /tmp/dropbear.pid\n' > /tmp/dropbear/start_dropbear.sh && chmod 755 /tmp/dropbear/start_dropbear.sh",
+    f"grep -qF '{pubkey}' /root/.ssh/authorized_keys 2>/dev/null || echo '{pubkey}' >> /root/.ssh/authorized_keys && chmod 600 /root/.ssh/authorized_keys",
+    "killall dropbear 2>/dev/null; /tmp/dropbear/start_dropbear.sh; sleep 1",
+]
+for c in cmds:
+    tn.cmd(c, timeout=25)
+tn.close()
+print("Temporary Dropbear SSH started via Telnet.")
+PYEOF
+}
+
+echo "[2/4] Checking SSH access on $HOST..."
+if ! ssh $SSH_OPTS "root@$HOST" "true" 2>/dev/null; then
+    echo "SSH not active yet, bootstrapping temporary Dropbear SSH via Telnet..."
+    bootstrap_ssh_via_telnet
 fi
 
 echo "[3/4] Installing CA certificates and binaries to $HOST:/data/bin/ ..."
